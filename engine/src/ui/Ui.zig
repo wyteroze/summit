@@ -285,7 +285,9 @@ pub fn getSignal(self: *Ui, e: Ecs.Entity, comptime field: []const u8) !*Pointer
 
 // Used by `Input`
 
-pub fn pointerPressed(self: *Ui, pos: math.Vec2) bool {
+pub fn pointerPressed(self: *Ui, win_id: u32, pos: math.Vec2) bool {
+    _ = win_id;
+
     self.updateHover(pos);
     const t = self.hitTestRoots(pos) orelse return false;
 
@@ -295,7 +297,8 @@ pub fn pointerPressed(self: *Ui, pos: math.Vec2) bool {
     return true;
 }
 
-pub fn pointerReleased(self: *Ui, pos: math.Vec2) bool {
+pub fn pointerReleased(self: *Ui, win_id: u32, pos: math.Vec2) bool {
+    _ = win_id;
     const pressed = self.pressed orelse return false;
     defer self.pressed = null;
 
@@ -309,7 +312,8 @@ pub fn pointerReleased(self: *Ui, pos: math.Vec2) bool {
     return true;
 }
 
-pub fn pointerMoved(self: *Ui, pos: math.Vec2) bool {
+pub fn pointerMoved(self: *Ui, win_id: u32, pos: math.Vec2) bool {
+    _ = win_id;
     self.updateHover(pos);
     return self.pressed != null;
 }

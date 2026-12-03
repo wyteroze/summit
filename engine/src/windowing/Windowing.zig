@@ -128,7 +128,7 @@ pub fn getWindowFromId(self: *Windowing, id: u64) ?*Window {
 }
 
 fn onPlatformEvent(self: *Windowing, event: Platform.desc.PlatformEvent) void {
-    switch (event) {
+    switch (event.info) {
         .surface_resize => |evt| {
             const win = self.getWindowFromId(evt.id) orelse return;
             win.updateSize();

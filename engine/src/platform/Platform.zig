@@ -104,6 +104,7 @@ pub fn destroySurface(self: *Platform, h: types.SurfaceHandle) void {
 }
 
 pub fn poll(self: *Platform) void {
+    self.pumpEvents();
     while (switch (self.backend) {
         inline else => |*b| b.pollEvent(),
     }) |e| {
@@ -111,6 +112,72 @@ pub fn poll(self: *Platform) void {
     }
 
     self.dispatcher.flush();
+}
+
+pub fn pumpEvents(self: Platform) void {
+    switch (self.backend) {
+        inline else => |*b| b.pumpEvents(),
+    }
+}
+
+pub fn getPressedKeys(self: Platform, allocator: std.mem.Allocator) ![]const desc.Keycode {
+    return switch (self.backend) {
+        inline else => |*b| b.getPressedKeys(allocator),
+    };
+}
+
+pub fn getKeyboardName(self: Platform, id: u32) ?[]const u8 {
+    return switch (self.backend) {
+        inline else => |*b| b.getKeyboardName(id),
+    };
+}
+
+pub fn getMouseName(self: Platform, id: u32) ?[]const u8 {
+    return switch (self.backend) {
+        inline else => |*b| b.getMouseName(id),
+    };
+}
+
+pub fn getGamepadName(self: Platform, id: u32) ?[]const u8 {
+    return switch (self.backend) {
+        inline else => |*b| b.getGamepadName(id),
+    };
+}
+
+pub fn getGamepadType(self: Platform, id: u32) !desc.GamepadType {
+    return switch (self.backend) {
+        inline else => |*b| b.getGamepadType(id),
+    };
+}
+
+pub fn rumbleGamepad(self: Platform, id: u32, low_freq: u16, high_freq: u16, duration_ms: u32) void {
+    return switch (self.backend) {
+        inline else => |*b| b.rumbleGamepad(id, low_freq, high_freq, duration_ms),
+    };
+}
+
+pub fn rumbleGamepadTriggers(self: Platform, id: u32, low_freq: u16, high_freq: u16, duration_ms: u32) void {
+    return switch (self.backend) {
+        inline else => |*b| b.rumbleGamepadTriggers(id, low_freq, high_freq, duration_ms),
+    };
+}
+
+pub fn deinitGamepad(self: Platform, id: u32) void {
+    return switch (self.backend) {
+        inline else => |*b| b.deinitGamepad(id),
+    };
+}
+
+pub fn getTouchName(self: Platform, id: u64) ?[]const u8 {
+    return switch (self.backend) {
+        inline else => |*b| b.getTouchName(id),
+    };
+}
+
+pub fn delay(self: Platform, ms: u32) void {
+    switch (self.backend) {
+        inline else => |*b| b.delay(ms),
+    }
 }
 
 pub fn setCursorLocked(self: Platform, mode: bool) void {
@@ -134,6 +201,12 @@ pub fn setCursorVisible(self: Platform, mode: bool) void {
 pub fn getCursorVisible(self: Platform) bool {
     return switch (self.backend) {
         inline else => |*b| b.getCursorVisible(),
+    };
+}
+
+pub fn getGamepadCapabilities(self: Platform, id: u32) !desc.GamepadCapabilities {
+    return switch (self.backend) {
+        inline else => |*b| b.getGamepadCapabilities(id),
     };
 }
 

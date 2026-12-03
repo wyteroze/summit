@@ -118,8 +118,7 @@ pub fn init(self: *Summit, p_init: std.process.Init) !void {
     try self.windowing.init(try self.getAlloc("Windowing"), &self.platform, &self.renderer, &self.ui);
     errdefer self.windowing.deinit();
 
-    try self.input.init(try self.getAlloc("Input"), &self.platform, &self.ui, &self.windowing);
-    errdefer self.input.deinit();
+    try self.input.init(try self.getAlloc("Input"), &self.platform, &self.ui);
 
     // Create the world
     self.world_3d = undefined;
@@ -179,12 +178,12 @@ pub fn deinit(self: *Summit) void {
 }
 
 fn onPlatformEvent(self: *Summit, evt: Platform.desc.PlatformEvent) void {
-    switch (evt) {
+    switch (evt.info) {
         .quit => self.running = false,
         .keyboard_key_down => |kb| {
             switch (kb.keycode) {
-                .Equals => self.memory.dumpCategories(),
-                .Minus => self.perf.dumpTrace("file://perfdump.json.gz") catch |e|
+                .equals => self.memory.dumpCategories(),
+                .minus => self.perf.dumpTrace("file://perfdump.json.gz") catch |e|
                     std.log.err("Failed to dump performance trace: {t}", .{e}),
                 else => {},
             }
@@ -239,9 +238,9 @@ pub fn update(self: *Summit) void {
     }
     PerfCategory.endZone(z);
 
-    self.audio.tick();
-    self.input.tick();
+    self.input.beginFrame();
     self.platform.poll();
+    self.audio.tick();
     self.world_3d.update(dt_seconds);
     self.windowing.update();
     self.ui.update();

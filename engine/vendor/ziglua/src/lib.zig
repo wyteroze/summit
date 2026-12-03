@@ -571,6 +571,7 @@ pub const LuaType = switch (lang) {
         boolean = c.LUA_TBOOLEAN,
         light_userdata = c.LUA_TLIGHTUSERDATA,
         number = c.LUA_TNUMBER,
+        integer = c.LUA_TINTEGER,
         vector = c.LUA_TVECTOR,
         string = c.LUA_TSTRING,
         table = c.LUA_TTABLE,
@@ -578,6 +579,8 @@ pub const LuaType = switch (lang) {
         userdata = c.LUA_TUSERDATA,
         thread = c.LUA_TTHREAD,
         buffer = c.LUA_TBUFFER,
+        class = c.LUA_TCLASS,
+        object = c.LUA_TOBJECT,
     },
     else => enum(i5) {
         none = c.LUA_TNONE,
@@ -2156,8 +2159,8 @@ pub const Lua = opaque {
     /// * Lua Runtime Errors: `none`
     ///
     /// See https://www.lua.org/manual/5.4/manual.html#lua_pushinteger
-    pub fn pushInteger(lua: *Lua, n: i64) void {
-        c.lua_pushinteger64(@ptrCast(lua), n);
+    pub fn pushInteger(lua: *Lua, n: i32) void {
+        c.lua_pushinteger(@ptrCast(lua), n);
     }
 
     /// Pushes a light userdata onto the stack.
@@ -4055,6 +4058,42 @@ pub const Lua = opaque {
         const bytes: [*]u8 = @ptrCast(ptr);
         return bytes[0..b_len];
     }
+
+    // Luau, you have made me very sad by removing integers.
+    // /// Places an integer value on top of the stack with the exact value of the 64-bit integer n.
+    // ///
+    // /// Only available in Luau
+    // ///
+    // /// * Pops from Stack: `0`
+    // /// * Pushes to Stack: `1`
+    // pub fn pushInteger64(lua: *Lua, n: i64) void {
+    //     comptime checkSupport(.{.luau}, @src().fn_name);
+    //     c.lua_pushinteger64(@ptrCast(lua), n);
+    // }
+
+    // /// Converts value at the index to a 64-bit integer number. If the value at the index is not an integer, returns `ExpectedInteger`.
+    // ///
+    // /// Only available in Luau
+    // ///
+    // /// * Pops from Stack: `0`
+    // /// * Pushes to Stack: `0`
+    // pub fn toInteger64(lua: *Lua, index: i32) error{ExpectedInteger}!i64 {
+    //     comptime checkSupport(.{.luau}, @src().fn_name);
+    //     var is_int: c_int = 0;
+    //     const result = c.lua_tointeger64(@ptrCast(lua), index, &is_int);
+    //     if (is_int == 0) return error.ExpectedInteger;
+    //     return result;
+    // }
+
+    // /// Returns true if the value at the index is a 64-bit integer.
+    // ///
+    // /// Only available in Luau
+    // ///
+    // /// * Pops from Stack: `0`
+    // /// * Pushes to Stack: `0`
+    // pub fn isInteger64(lua: *Lua, index: i32) bool {
+    //     return c.lua_isinteger64(@ptrCast(lua), index) != 0;
+    // }
 
     // Stock ziglua
 

@@ -7,12 +7,14 @@ const desc = @import("../desc.zig");
 const types = @import("../types.zig");
 const Perf = @import("../../perf/Perf.zig");
 
-const flags: sdl3.InitFlags = .{ .video = true, .audio = true };
+const flags: sdl3.InitFlags = .{ .video = true, .audio = true, .joystick = true, .gamepad = true };
 
 const PerfCategory = Perf.Category("Platform.SdlBackend");
 const SdlBackend = @This();
 
 pub fn init(_: SdlBackend) void {
+    sdl3.hints.set(.trackpad_is_touch_only, "1") catch {};
+
     sdl3.init(flags) catch {
         std.log.err("Failed to init sdl3: {s}", .{sdl3.errors.get() orelse "no error message"});
     };
@@ -132,71 +134,194 @@ pub fn destroySurface(_: SdlBackend, h: types.SurfaceHandle) void {
 
 pub fn pollEvent(_: SdlBackend) ?desc.PlatformEvent {
     const event = sdl3.events.poll() orelse return null;
-
-    return switch (event) {
-        .quit => return .quit,
-        .window_resized => |e| return .{ .surface_resize = .{ .id = @intCast(e.id), .width = @intCast(e.width), .height = @intCast(e.height) } },
-        .window_close_requested => |e| return .{ .surface_closed = @intCast(e.id) },
-        .window_enter_fullscreen => |e| return .{ .surface_fullscreened = @intCast(e.id) },
-        .window_leave_fullscreen => |e| return .{ .surface_fullscreen_exited = @intCast(e.id) },
-        .window_maximized => |e| return .{ .surface_maximized = @intCast(e.id) },
-        .window_minimized => |e| return .{ .surface_minimized = @intCast(e.id) },
-        .window_restored => |e| return .{ .surface_restored = @intCast(e.id) },
-        .keyboard_added => |e| return .{ .keyboard_connected = .{ .id = e.id.value } },
-        .keyboard_removed => |e| return .{ .keyboard_disconnected = .{ .id = e.id.value } },
-        .key_down => |e| return .{ .keyboard_key_down = .{
+    const timestamp = getTimestamp(event);
+    const info: desc.PlatformEvent.Info = switch (event) {
+        .quit => .quit,
+        .window_resized => |e| .{ .surface_resize = .{ .id = e.id, .width = @intCast(e.width), .height = @intCast(e.height) } },
+        .window_close_requested => |e| .{ .surface_closed = e.id },
+        .window_enter_fullscreen => |e| .{ .surface_fullscreened = e.id },
+        .window_leave_fullscreen => |e| .{ .surface_fullscreen_exited = e.id },
+        .window_maximized => |e| .{ .surface_maximized = e.id },
+        .window_minimized => |e| .{ .surface_minimized = e.id },
+        .window_restored => |e| .{ .surface_restored = e.id },
+        .window_focus_gained => |e| .{ .surface_focus_gained = e.id },
+        .window_focus_lost => |e| .{ .surface_focus_lost = e.id },
+        .keyboard_added => |e| .{ .keyboard_connected = .{ .id = e.id.value } },
+        .keyboard_removed => |e| .{ .keyboard_disconnected = .{ .id = e.id.value } },
+        .key_down => |e| .{ .keyboard_key_down = .{
             .window_id = e.window_id orelse 0,
             .keyboard_id = if (e.id) |id| id.value else 0,
             .repeat = e.repeat,
             .keycode = sdlKeycodeToPlatformKeycode(e.key),
         } },
-        .key_up => |e| return .{ .keyboard_key_up = .{
+        .key_up => |e| .{ .keyboard_key_up = .{
             .window_id = e.window_id orelse 0,
             .keyboard_id = if (e.id) |id| id.value else 0,
             .repeat = e.repeat,
             .keycode = sdlKeycodeToPlatformKeycode(e.key),
         } },
-        .mouse_added => |e| return .{ .mouse_connected = .{ .id = e.id.value } },
-        .mouse_removed => |e| return .{ .mouse_disconnected = .{ .id = e.id.value } },
+        .mouse_added => |e| .{ .mouse_connected = .{ .id = e.id.value } },
+        .mouse_removed => |e| .{ .mouse_disconnected = .{ .id = e.id.value } },
         // We use ID 1 as the default, because 0 is treated as invalid mouse in SDL.
-        .mouse_button_down => |e| return .{ .mouse_button_down = .{
+        .mouse_button_down => |e| .{ .mouse_button_down = .{
             .window_id = e.window_id orelse 1,
             .mouse_id = if (e.id) |id| id.value else 1,
             .button = sdlMouseButtonToPlatformMouseButton(e.button),
         } },
-        .mouse_button_up => |e| return .{ .mouse_button_up = .{
+        .mouse_button_up => |e| .{ .mouse_button_up = .{
             .window_id = e.window_id orelse 1,
             .mouse_id = if (e.id) |id| id.value else 1,
             .button = sdlMouseButtonToPlatformMouseButton(e.button),
         } },
-        .mouse_motion => |e| return .{ .mouse_moved = .{
+        .mouse_motion => |e| .{ .mouse_moved = .{
             .window_id = e.window_id orelse 1,
             .mouse_id = if (e.id) |id| id.value else 1,
             .position = .{ e.x, e.y },
             .delta = .{ e.x_rel, e.y_rel },
         } },
-        .mouse_wheel => |e| return .{ .mouse_scrolled = .{
+        .mouse_wheel => |e| .{ .mouse_scrolled = .{
             .window_id = e.window_id orelse 1,
             .mouse_id = if (e.id) |id| id.value else 1,
             .delta = .{ e.scroll_x, e.scroll_y },
         } },
-        .gamepad_added => |e| return .{ .gamepad_connected = .{ .id = e.id.value } },
-        .gamepad_removed => |e| return .{ .gamepad_disconnected = .{ .id = e.id.value } },
-        .gamepad_button_down => |e| return .{ .gamepad_button_down = .{
+        .gamepad_added => |e| blk: {
+            _ = sdl3.gamepad.Gamepad.init(e.id) catch {};
+            break :blk .{ .gamepad_connected = .{ .id = e.id.value } };
+        },
+        .gamepad_removed => |e| blk: {
+            if (sdl3.gamepad.Gamepad.getFromJoystickId(e.id)) |gp| gp.deinit() else |_| {}
+            break :blk .{ .gamepad_disconnected = .{ .id = e.id.value } };
+        },
+        .gamepad_button_down => |e| .{ .gamepad_button_down = .{
             .gamepad_id = e.id.value,
             .button = sdlGamepadButtonToPlatformGamepadButton(e.button),
         } },
-        .gamepad_button_up => |e| return .{ .gamepad_button_up = .{
+        .gamepad_button_up => |e| .{ .gamepad_button_up = .{
             .gamepad_id = e.id.value,
             .button = sdlGamepadButtonToPlatformGamepadButton(e.button),
         } },
-        .gamepad_axis_motion => |e| return .{ .gamepad_axis_changed = .{
+        .gamepad_axis_motion => |e| .{ .gamepad_axis_changed = .{
             .gamepad_id = e.id.value,
             .axis = sdlGamepadAxisToPlatformGamepadAxis(e.axis),
             .value = e.value,
         } },
-        else => null,
+        .finger_down => |e| blk: {
+            const kind: desc.TouchKind = if (e.id.getType() == .direct) .direct else .indirect;
+            const sx, const sy = if (kind == .direct) windowScale(e.window_id) else .{ 1, 1 };
+
+            const x, const y, const dx, const dy = .{
+                e.x * sx,
+                e.y * sy,
+                e.dx * sx,
+                e.dy * sy,
+            };
+
+            break :blk .{ .touch_down = .{
+                .touch_id = e.id.value,
+                .finger_id = e.finger_id.value,
+                .window_id = e.window_id orelse 0,
+                .pressure = e.pressure,
+                .x = x,
+                .y = y,
+                .dx = dx,
+                .dy = dy,
+                .kind = kind,
+            } };
+        },
+        .finger_up => |e| blk: {
+            const kind: desc.TouchKind = if (e.id.getType() == .direct) .direct else .indirect;
+            const sx, const sy = if (kind == .direct) windowScale(e.window_id) else .{ 1, 1 };
+
+            const x, const y, const dx, const dy = .{
+                e.x * sx,
+                e.y * sy,
+                e.dx * sx,
+                e.dy * sy,
+            };
+
+            break :blk .{ .touch_up = .{
+                .touch_id = e.id.value,
+                .finger_id = e.finger_id.value,
+                .window_id = e.window_id orelse 0,
+                .pressure = e.pressure,
+                .x = x,
+                .y = y,
+                .dx = dx,
+                .dy = dy,
+                .kind = kind,
+            } };
+        },
+        .finger_motion => |e| blk: {
+            const kind: desc.TouchKind = if (e.id.getType() == .direct) .direct else .indirect;
+            const sx, const sy = if (kind == .direct) windowScale(e.window_id) else .{ 1, 1 };
+
+            const x, const y, const dx, const dy = .{
+                e.x * sx,
+                e.y * sy,
+                e.dx * sx,
+                e.dy * sy,
+            };
+
+            break :blk .{ .touch_motion = .{
+                .touch_id = e.id.value,
+                .finger_id = e.finger_id.value,
+                .window_id = e.window_id orelse 0,
+                .pressure = e.pressure,
+                .x = x,
+                .y = y,
+                .dx = dx,
+                .dy = dy,
+                .kind = kind,
+            } };
+        },
+        .finger_canceled => |e| blk: {
+            const kind: desc.TouchKind = if (e.id.getType() == .direct) .direct else .indirect;
+            const sx, const sy = if (kind == .direct) windowScale(e.window_id) else .{ 1, 1 };
+
+            const x, const y, const dx, const dy = .{
+                e.x * sx,
+                e.y * sy,
+                e.dx * sx,
+                e.dy * sy,
+            };
+
+            break :blk .{ .touch_canceled = .{
+                .touch_id = e.id.value,
+                .finger_id = e.finger_id.value,
+                .window_id = e.window_id orelse 0,
+                .pressure = e.pressure,
+                .x = x,
+                .y = y,
+                .dx = dx,
+                .dy = dy,
+                .kind = kind,
+            } };
+        },
+        else => return null,
     };
+
+    return .{ .timestamp = timestamp, .info = info };
+}
+
+pub fn pumpEvents(_: SdlBackend) void {
+    sdl3.events.pump();
+}
+
+pub fn getPressedKeys(_: SdlBackend, allocator: std.mem.Allocator) ![]const desc.Keycode {
+    const mod_state = sdl3.keyboard.getModState();
+    const state = sdl3.keyboard.getState();
+
+    var keys: std.ArrayList(desc.Keycode) = .empty;
+
+    for (0..state.len) |i| {
+        if (state[i]) {
+            const key = sdl3.keyboard.getKeyFromScancode(@fromBackingInt(@intCast(i)), mod_state, true) orelse continue;
+
+            try keys.append(allocator, sdlKeycodeToPlatformKeycode(key));
+        }
+    }
+
+    return try keys.toOwnedSlice(allocator);
 }
 
 pub fn setCursorLocked(_: SdlBackend, mode: bool) void {
@@ -235,6 +360,65 @@ pub fn setCursorVisible(_: SdlBackend, mode: bool) void {
 
 pub fn getCursorVisible(_: SdlBackend) bool {
     return sdl3.mouse.visible();
+}
+
+pub fn getGamepadCapabilities(_: SdlBackend, id: u32) !desc.GamepadCapabilities {
+    const gp = try sdl3.gamepad.Gamepad.getFromJoystickId(.{ .value = id });
+    const props = try gp.getProperties();
+
+    return .{
+        .rumble = props.rumble.?,
+        .trigger_rumble = props.trigger_rumble.?,
+        .led = props.mono_led.? or props.rgb_led.?,
+        .gyro = gp.hasSensor(.gyroscope),
+        .accelerometer = gp.hasSensor(.accelerometer),
+    };
+}
+
+pub fn getKeyboardName(_: SdlBackend, id: u32) ?[]const u8 {
+    const i: sdl3.keyboard.Id = .{ .value = id };
+    return i.getName() catch null;
+}
+
+pub fn getMouseName(_: SdlBackend, id: u32) ?[]const u8 {
+    const i: sdl3.mouse.Id = .{ .value = id };
+    return i.getName() catch null;
+}
+
+pub fn getGamepadName(_: SdlBackend, id: u32) ?[]const u8 {
+    const gp = sdl3.gamepad.Gamepad.getFromJoystickId(.{ .value = id }) catch return null;
+    return gp.getName() catch null;
+}
+
+pub fn getGamepadType(_: SdlBackend, id: u32) !desc.GamepadType {
+    const gp = try sdl3.gamepad.Gamepad.getFromJoystickId(.{ .value = id });
+    return sdlGamepadTypeToPlatformGamepadType(gp.getType());
+}
+
+pub fn rumbleGamepad(_: SdlBackend, id: u32, low_freq: u16, high_freq: u16, duration_ms: u32) void {
+    const gp = sdl3.gamepad.Gamepad.getFromJoystickId(.{ .value = id }) catch return;
+    gp.rumble(low_freq, high_freq, duration_ms) catch {};
+    sdl3.joystick.update();
+}
+
+pub fn rumbleGamepadTriggers(_: SdlBackend, id: u32, low_freq: u16, high_freq: u16, duration_ms: u32) void {
+    const gp = sdl3.gamepad.Gamepad.getFromJoystickId(.{ .value = id }) catch return;
+    gp.rumbleTriggers(low_freq, high_freq, duration_ms) catch {};
+    sdl3.joystick.update();
+}
+
+pub fn deinitGamepad(_: SdlBackend, id: u32) void {
+    const gp = sdl3.gamepad.Gamepad.getFromJoystickId(.{ .value = id }) catch return;
+    gp.deinit();
+}
+
+pub fn delay(_: SdlBackend, ms: u32) void {
+    sdl3.timer.delayMilliseconds(ms);
+}
+
+pub fn getTouchName(_: SdlBackend, id: u64) ?[]const u8 {
+    const touch = sdl3.touch.Id{ .value = id };
+    return touch.getName() catch null;
 }
 
 pub fn openAudioDevice(_: SdlBackend, d: desc.AudioSpec) !types.AudioDeviceHandle {
@@ -319,266 +503,266 @@ fn platformAudioSpecToSdlAudioSpec(spec: desc.AudioSpec) sdl3.audio.Spec {
 
 const KeyPair = struct { sdl: sdl3.keycode.Keycode, plat: desc.Keycode };
 const key_pairs = [_]KeyPair{
-    .{ .sdl = .return_key, .plat = .Return },
-    .{ .sdl = .escape, .plat = .Escape },
-    .{ .sdl = .backspace, .plat = .Backspace },
-    .{ .sdl = .tab, .plat = .Tab },
-    .{ .sdl = .space, .plat = .Space },
-    .{ .sdl = .exclaim, .plat = .Exclaim },
-    .{ .sdl = .dblapostrophe, .plat = .DoubleApostrophe },
-    .{ .sdl = .hash, .plat = .Hash },
-    .{ .sdl = .dollar, .plat = .Dollar },
-    .{ .sdl = .percent, .plat = .Percent },
-    .{ .sdl = .ampersand, .plat = .Ampersand },
-    .{ .sdl = .apostrophe, .plat = .Apostrophe },
-    .{ .sdl = .left_paren, .plat = .LeftParen },
-    .{ .sdl = .right_paren, .plat = .RightParen },
-    .{ .sdl = .asterisk, .plat = .Asterisk },
-    .{ .sdl = .plus, .plat = .Plus },
-    .{ .sdl = .comma, .plat = .Comma },
-    .{ .sdl = .minus, .plat = .Minus },
-    .{ .sdl = .period, .plat = .Period },
-    .{ .sdl = .slash, .plat = .Slash },
-    .{ .sdl = .zero, .plat = .Zero },
-    .{ .sdl = .one, .plat = .One },
-    .{ .sdl = .two, .plat = .Two },
-    .{ .sdl = .three, .plat = .Three },
-    .{ .sdl = .four, .plat = .Four },
-    .{ .sdl = .five, .plat = .Five },
-    .{ .sdl = .six, .plat = .Six },
-    .{ .sdl = .seven, .plat = .Seven },
-    .{ .sdl = .eight, .plat = .Eight },
-    .{ .sdl = .nine, .plat = .Nine },
-    .{ .sdl = .colon, .plat = .Colon },
-    .{ .sdl = .semicolon, .plat = .Semicolon },
-    .{ .sdl = .less, .plat = .Less },
-    .{ .sdl = .equals, .plat = .Equals },
-    .{ .sdl = .greater, .plat = .Greater },
-    .{ .sdl = .question, .plat = .Question },
-    .{ .sdl = .at, .plat = .At },
-    .{ .sdl = .left_bracket, .plat = .LeftBracket },
-    .{ .sdl = .backslash, .plat = .Backslash },
-    .{ .sdl = .right_bracket, .plat = .RightBracket },
-    .{ .sdl = .caret, .plat = .Caret },
-    .{ .sdl = .underscore, .plat = .Underscore },
-    .{ .sdl = .grave, .plat = .Grave },
-    .{ .sdl = .a, .plat = .A },
-    .{ .sdl = .b, .plat = .B },
-    .{ .sdl = .c, .plat = .C },
-    .{ .sdl = .d, .plat = .D },
-    .{ .sdl = .e, .plat = .E },
-    .{ .sdl = .f, .plat = .F },
-    .{ .sdl = .g, .plat = .G },
-    .{ .sdl = .h, .plat = .H },
-    .{ .sdl = .i, .plat = .I },
-    .{ .sdl = .j, .plat = .J },
-    .{ .sdl = .k, .plat = .K },
-    .{ .sdl = .l, .plat = .L },
-    .{ .sdl = .m, .plat = .M },
-    .{ .sdl = .n, .plat = .N },
-    .{ .sdl = .o, .plat = .O },
-    .{ .sdl = .p, .plat = .P },
-    .{ .sdl = .q, .plat = .Q },
-    .{ .sdl = .r, .plat = .R },
-    .{ .sdl = .s, .plat = .S },
-    .{ .sdl = .t, .plat = .T },
-    .{ .sdl = .u, .plat = .U },
-    .{ .sdl = .v, .plat = .V },
-    .{ .sdl = .w, .plat = .W },
-    .{ .sdl = .x, .plat = .X },
-    .{ .sdl = .y, .plat = .Y },
-    .{ .sdl = .z, .plat = .Z },
-    .{ .sdl = .left_brace, .plat = .LeftBrace },
-    .{ .sdl = .pipe, .plat = .Pipe },
-    .{ .sdl = .right_brace, .plat = .RightBrace },
-    .{ .sdl = .tilde, .plat = .Tilde },
-    .{ .sdl = .delete, .plat = .Delete },
-    .{ .sdl = .plus_minus, .plat = .PlusMinus },
-    .{ .sdl = .caps_lock, .plat = .CapsLock },
-    .{ .sdl = .func1, .plat = .F1 },
-    .{ .sdl = .func2, .plat = .F2 },
-    .{ .sdl = .func3, .plat = .F3 },
-    .{ .sdl = .func4, .plat = .F4 },
-    .{ .sdl = .func5, .plat = .F5 },
-    .{ .sdl = .func6, .plat = .F6 },
-    .{ .sdl = .func7, .plat = .F7 },
-    .{ .sdl = .func8, .plat = .F8 },
-    .{ .sdl = .func9, .plat = .F9 },
-    .{ .sdl = .func10, .plat = .F10 },
-    .{ .sdl = .func11, .plat = .F11 },
-    .{ .sdl = .func12, .plat = .F12 },
-    .{ .sdl = .print_screen, .plat = .PrintScreen },
-    .{ .sdl = .scroll_lock, .plat = .ScrollLock },
-    .{ .sdl = .pause, .plat = .Pause },
-    .{ .sdl = .insert, .plat = .Insert },
-    .{ .sdl = .home, .plat = .Home },
-    .{ .sdl = .page_up, .plat = .PageUp },
-    .{ .sdl = .end, .plat = .End },
-    .{ .sdl = .page_down, .plat = .PageDown },
-    .{ .sdl = .right, .plat = .Right },
-    .{ .sdl = .left, .plat = .Left },
-    .{ .sdl = .down, .plat = .Down },
-    .{ .sdl = .up, .plat = .Up },
-    .{ .sdl = .num_lock_clear, .plat = .NumLockClear },
-    .{ .sdl = .kp_divide, .plat = .KeypadDivide },
-    .{ .sdl = .kp_multiply, .plat = .KeypadMultiply },
-    .{ .sdl = .kp_minus, .plat = .KeypadMinus },
-    .{ .sdl = .kp_plus, .plat = .KeypadPlus },
-    .{ .sdl = .kp_enter, .plat = .KeypadEnter },
-    .{ .sdl = .kp_1, .plat = .Keypad1 },
-    .{ .sdl = .kp_2, .plat = .Keypad2 },
-    .{ .sdl = .kp_3, .plat = .Keypad3 },
-    .{ .sdl = .kp_4, .plat = .Keypad4 },
-    .{ .sdl = .kp_5, .plat = .Keypad5 },
-    .{ .sdl = .kp_6, .plat = .Keypad6 },
-    .{ .sdl = .kp_7, .plat = .Keypad7 },
-    .{ .sdl = .kp_8, .plat = .Keypad8 },
-    .{ .sdl = .kp_9, .plat = .Keypad9 },
-    .{ .sdl = .kp_0, .plat = .Keypad0 },
-    .{ .sdl = .kp_period, .plat = .KeypadPeriod },
-    .{ .sdl = .application, .plat = .Application },
-    .{ .sdl = .power, .plat = .Power },
-    .{ .sdl = .kp_equals, .plat = .KeypadEquals },
-    .{ .sdl = .func13, .plat = .F13 },
-    .{ .sdl = .func14, .plat = .F14 },
-    .{ .sdl = .func15, .plat = .F15 },
-    .{ .sdl = .func16, .plat = .F16 },
-    .{ .sdl = .func17, .plat = .F17 },
-    .{ .sdl = .func18, .plat = .F18 },
-    .{ .sdl = .func19, .plat = .F19 },
-    .{ .sdl = .func20, .plat = .F20 },
-    .{ .sdl = .func21, .plat = .F21 },
-    .{ .sdl = .func22, .plat = .F22 },
-    .{ .sdl = .func23, .plat = .F23 },
-    .{ .sdl = .func24, .plat = .F24 },
-    .{ .sdl = .execute, .plat = .Execute },
-    .{ .sdl = .help, .plat = .Help },
-    .{ .sdl = .menu, .plat = .Menu },
-    .{ .sdl = .select, .plat = .Select },
-    .{ .sdl = .stop, .plat = .Stop },
-    .{ .sdl = .again, .plat = .Again },
-    .{ .sdl = .undo, .plat = .Undo },
-    .{ .sdl = .cut, .plat = .Cut },
-    .{ .sdl = .copy, .plat = .Copy },
-    .{ .sdl = .paste, .plat = .Paste },
-    .{ .sdl = .find, .plat = .Find },
-    .{ .sdl = .mute, .plat = .Mute },
-    .{ .sdl = .volume_up, .plat = .VolumeUp },
-    .{ .sdl = .volume_down, .plat = .VolumeDown },
-    .{ .sdl = .kp_comma, .plat = .KeypadComma },
-    .{ .sdl = .kp_equals_as_400, .plat = .KeypadEqualsAs400 },
-    .{ .sdl = .alt_erase, .plat = .AltErase },
-    .{ .sdl = .cancel, .plat = .Cancel },
-    .{ .sdl = .clear, .plat = .Clear },
-    .{ .sdl = .prior, .plat = .Prior },
-    .{ .sdl = .separator, .plat = .Separator },
-    .{ .sdl = .out, .plat = .Out },
-    .{ .sdl = .oper, .plat = .Oper },
-    .{ .sdl = .clear_again, .plat = .ClearAgain },
-    .{ .sdl = .cr_sel, .plat = .CrSel },
-    .{ .sdl = .ex_sel, .plat = .ExSel },
-    .{ .sdl = .kp_00, .plat = .Keypad00 },
-    .{ .sdl = .kp_000, .plat = .Keypad000 },
-    .{ .sdl = .thousands_separator, .plat = .ThousandsSeparator },
-    .{ .sdl = .decimal_separator, .plat = .DecimalSeparator },
-    .{ .sdl = .currency_unit, .plat = .CurrencyUnit },
-    .{ .sdl = .currency_subunit, .plat = .CurrencySubunit },
-    .{ .sdl = .kp_left_paren, .plat = .KeypadLeftParen },
-    .{ .sdl = .kp_right_paren, .plat = .KeypadRightParen },
-    .{ .sdl = .kp_left_brace, .plat = .KeypadLeftBrace },
-    .{ .sdl = .kp_right_brace, .plat = .KeypadRightBrace },
-    .{ .sdl = .kp_tab, .plat = .KeypadTab },
-    .{ .sdl = .kp_backspace, .plat = .KeypadBackspace },
-    .{ .sdl = .kp_a, .plat = .KeypadA },
-    .{ .sdl = .kp_b, .plat = .KeypadB },
-    .{ .sdl = .kp_c, .plat = .KeypadC },
-    .{ .sdl = .kp_d, .plat = .KeypadD },
-    .{ .sdl = .kp_e, .plat = .KeypadE },
-    .{ .sdl = .kp_f, .plat = .KeypadF },
-    .{ .sdl = .kp_xor, .plat = .KeypadXor },
-    .{ .sdl = .kp_power, .plat = .KeypadPower },
-    .{ .sdl = .kp_percent, .plat = .KeypadPercent },
-    .{ .sdl = .kp_less, .plat = .KeypadLess },
-    .{ .sdl = .kp_greater, .plat = .KeypadGreater },
-    .{ .sdl = .kp_ampersand, .plat = .KeypadAmpersand },
-    .{ .sdl = .kp_dblampersand, .plat = .KeypadDoubleAmpersand },
-    .{ .sdl = .kp_verticalbar, .plat = .KeypadVerticalbar },
-    .{ .sdl = .kp_dbl_vertical_bar, .plat = .KeypadDoubleVerticalBar },
-    .{ .sdl = .kp_colon, .plat = .KeypadColon },
-    .{ .sdl = .kp_hash, .plat = .KeypadHash },
-    .{ .sdl = .kp_space, .plat = .KeypadSpace },
-    .{ .sdl = .kp_at, .plat = .KeypadAt },
-    .{ .sdl = .kp_exclam, .plat = .KeypadExclam },
-    .{ .sdl = .kp_mem_store, .plat = .KeypadMemStore },
-    .{ .sdl = .kp_mem_recall, .plat = .KeypadMemRecall },
-    .{ .sdl = .kp_mem_clear, .plat = .KeypadMemClear },
-    .{ .sdl = .kp_mem_add, .plat = .KeypadMemAdd },
-    .{ .sdl = .kp_mem_subtract, .plat = .KeypadMemSubtract },
-    .{ .sdl = .kp_mem_multiply, .plat = .KeypadMemMultiply },
-    .{ .sdl = .kp_mem_divide, .plat = .KeypadMemDivide },
-    .{ .sdl = .kp_plus_minus, .plat = .KeypadPlusMinus },
-    .{ .sdl = .kp_clear, .plat = .KeypadClear },
-    .{ .sdl = .kp_clear_entry, .plat = .KeypadClearEntry },
-    .{ .sdl = .kp_binary, .plat = .KeypadBinary },
-    .{ .sdl = .kp_octal, .plat = .KeypadOctal },
-    .{ .sdl = .kp_decimal, .plat = .KeypadDecimal },
-    .{ .sdl = .kp_hexadecimal, .plat = .KeypadHexadecimal },
-    .{ .sdl = .left_ctrl, .plat = .LeftCtrl },
-    .{ .sdl = .left_shift, .plat = .LeftShift },
-    .{ .sdl = .left_alt, .plat = .LeftAlt },
-    .{ .sdl = .left_gui, .plat = .LeftGui },
-    .{ .sdl = .right_ctrl, .plat = .RightCtrl },
-    .{ .sdl = .right_shift, .plat = .RightShift },
-    .{ .sdl = .right_alt, .plat = .RightAlt },
-    .{ .sdl = .right_gui, .plat = .RightGui },
-    .{ .sdl = .mode, .plat = .Mode },
-    .{ .sdl = .sleep, .plat = .Sleep },
-    .{ .sdl = .wake, .plat = .Wake },
-    .{ .sdl = .channel_increment, .plat = .ChannelIncrement },
-    .{ .sdl = .channel_decrement, .plat = .ChannelDecrement },
-    .{ .sdl = .media_play, .plat = .MediaPlay },
-    .{ .sdl = .media_pause, .plat = .MediaPause },
-    .{ .sdl = .media_record, .plat = .MediaRecord },
-    .{ .sdl = .media_fast_forward, .plat = .MediaFastForward },
-    .{ .sdl = .media_rewind, .plat = .MediaRewind },
-    .{ .sdl = .media_next_track, .plat = .MediaNextTrack },
-    .{ .sdl = .media_previous_track, .plat = .MediaPreviousTrack },
-    .{ .sdl = .media_stop, .plat = .MediaStop },
-    .{ .sdl = .media_eject, .plat = .MediaEject },
-    .{ .sdl = .media_play_pause, .plat = .MediaPlayPause },
-    .{ .sdl = .media_select, .plat = .MediaSelect },
-    .{ .sdl = .ac_new, .plat = .AcNew },
-    .{ .sdl = .ac_open, .plat = .AcOpen },
-    .{ .sdl = .ac_close, .plat = .AcClose },
-    .{ .sdl = .ac_exit, .plat = .AcExit },
-    .{ .sdl = .ac_save, .plat = .AcSave },
-    .{ .sdl = .ac_print, .plat = .AcPrint },
-    .{ .sdl = .ac_properties, .plat = .AcProperties },
-    .{ .sdl = .ac_search, .plat = .AcSearch },
-    .{ .sdl = .ac_home, .plat = .AcHome },
-    .{ .sdl = .ac_back, .plat = .AcBack },
-    .{ .sdl = .ac_forward, .plat = .AcForward },
-    .{ .sdl = .ac_stop, .plat = .AcStop },
-    .{ .sdl = .ac_refresh, .plat = .AcRefresh },
-    .{ .sdl = .ac_bookmarks, .plat = .AcBookmarks },
-    .{ .sdl = .soft_left, .plat = .SoftLeft },
-    .{ .sdl = .soft_right, .plat = .SoftRight },
-    .{ .sdl = .call, .plat = .Call },
-    .{ .sdl = .end_call, .plat = .EndCall },
-    .{ .sdl = .left_tab, .plat = .LeftTab },
-    .{ .sdl = .level5_shift, .plat = .Level5Shift },
-    .{ .sdl = .multi_key_compose, .plat = .MultiKeyCompose },
-    .{ .sdl = .left_meta, .plat = .LeftMeta },
-    .{ .sdl = .right_meta, .plat = .RightMeta },
-    .{ .sdl = .left_hyper, .plat = .LeftHyper },
-    .{ .sdl = .right_hyper, .plat = .RightHyper },
+    .{ .sdl = .return_key, .plat = .@"return" },
+    .{ .sdl = .escape, .plat = .escape },
+    .{ .sdl = .backspace, .plat = .backspace },
+    .{ .sdl = .tab, .plat = .tab },
+    .{ .sdl = .space, .plat = .space },
+    .{ .sdl = .exclaim, .plat = .exclaim },
+    .{ .sdl = .dblapostrophe, .plat = .double_apostrophe },
+    .{ .sdl = .hash, .plat = .hash },
+    .{ .sdl = .dollar, .plat = .dollar },
+    .{ .sdl = .percent, .plat = .percent },
+    .{ .sdl = .ampersand, .plat = .ampersand },
+    .{ .sdl = .apostrophe, .plat = .apostrophe },
+    .{ .sdl = .left_paren, .plat = .left_paren },
+    .{ .sdl = .right_paren, .plat = .right_paren },
+    .{ .sdl = .asterisk, .plat = .asterisk },
+    .{ .sdl = .plus, .plat = .plus },
+    .{ .sdl = .comma, .plat = .comma },
+    .{ .sdl = .minus, .plat = .minus },
+    .{ .sdl = .period, .plat = .period },
+    .{ .sdl = .slash, .plat = .slash },
+    .{ .sdl = .zero, .plat = .zero },
+    .{ .sdl = .one, .plat = .one },
+    .{ .sdl = .two, .plat = .two },
+    .{ .sdl = .three, .plat = .three },
+    .{ .sdl = .four, .plat = .four },
+    .{ .sdl = .five, .plat = .five },
+    .{ .sdl = .six, .plat = .six },
+    .{ .sdl = .seven, .plat = .seven },
+    .{ .sdl = .eight, .plat = .eight },
+    .{ .sdl = .nine, .plat = .nine },
+    .{ .sdl = .colon, .plat = .colon },
+    .{ .sdl = .semicolon, .plat = .semicolon },
+    .{ .sdl = .less, .plat = .less },
+    .{ .sdl = .equals, .plat = .equals },
+    .{ .sdl = .greater, .plat = .greater },
+    .{ .sdl = .question, .plat = .question },
+    .{ .sdl = .at, .plat = .at },
+    .{ .sdl = .left_bracket, .plat = .left_bracket },
+    .{ .sdl = .backslash, .plat = .backslash },
+    .{ .sdl = .right_bracket, .plat = .right_bracket },
+    .{ .sdl = .caret, .plat = .caret },
+    .{ .sdl = .underscore, .plat = .underscore },
+    .{ .sdl = .grave, .plat = .grave },
+    .{ .sdl = .a, .plat = .a },
+    .{ .sdl = .b, .plat = .b },
+    .{ .sdl = .c, .plat = .c },
+    .{ .sdl = .d, .plat = .d },
+    .{ .sdl = .e, .plat = .e },
+    .{ .sdl = .f, .plat = .f },
+    .{ .sdl = .g, .plat = .g },
+    .{ .sdl = .h, .plat = .h },
+    .{ .sdl = .i, .plat = .i },
+    .{ .sdl = .j, .plat = .j },
+    .{ .sdl = .k, .plat = .k },
+    .{ .sdl = .l, .plat = .l },
+    .{ .sdl = .m, .plat = .m },
+    .{ .sdl = .n, .plat = .n },
+    .{ .sdl = .o, .plat = .o },
+    .{ .sdl = .p, .plat = .p },
+    .{ .sdl = .q, .plat = .q },
+    .{ .sdl = .r, .plat = .r },
+    .{ .sdl = .s, .plat = .s },
+    .{ .sdl = .t, .plat = .t },
+    .{ .sdl = .u, .plat = .u },
+    .{ .sdl = .v, .plat = .v },
+    .{ .sdl = .w, .plat = .w },
+    .{ .sdl = .x, .plat = .x },
+    .{ .sdl = .y, .plat = .y },
+    .{ .sdl = .z, .plat = .z },
+    .{ .sdl = .left_brace, .plat = .left_brace },
+    .{ .sdl = .pipe, .plat = .pipe },
+    .{ .sdl = .right_brace, .plat = .right_brace },
+    .{ .sdl = .tilde, .plat = .tilde },
+    .{ .sdl = .delete, .plat = .delete },
+    .{ .sdl = .plus_minus, .plat = .plus_minus },
+    .{ .sdl = .caps_lock, .plat = .caps_lock },
+    .{ .sdl = .func1, .plat = .f1 },
+    .{ .sdl = .func2, .plat = .f2 },
+    .{ .sdl = .func3, .plat = .f3 },
+    .{ .sdl = .func4, .plat = .f4 },
+    .{ .sdl = .func5, .plat = .f5 },
+    .{ .sdl = .func6, .plat = .f6 },
+    .{ .sdl = .func7, .plat = .f7 },
+    .{ .sdl = .func8, .plat = .f8 },
+    .{ .sdl = .func9, .plat = .f9 },
+    .{ .sdl = .func10, .plat = .f10 },
+    .{ .sdl = .func11, .plat = .f11 },
+    .{ .sdl = .func12, .plat = .f12 },
+    .{ .sdl = .print_screen, .plat = .print_screen },
+    .{ .sdl = .scroll_lock, .plat = .scroll_lock },
+    .{ .sdl = .pause, .plat = .pause },
+    .{ .sdl = .insert, .plat = .insert },
+    .{ .sdl = .home, .plat = .home },
+    .{ .sdl = .page_up, .plat = .page_up },
+    .{ .sdl = .end, .plat = .end },
+    .{ .sdl = .page_down, .plat = .page_down },
+    .{ .sdl = .right, .plat = .right },
+    .{ .sdl = .left, .plat = .left },
+    .{ .sdl = .down, .plat = .down },
+    .{ .sdl = .up, .plat = .up },
+    .{ .sdl = .num_lock_clear, .plat = .num_lock_clear },
+    .{ .sdl = .kp_divide, .plat = .keypad_divide },
+    .{ .sdl = .kp_multiply, .plat = .keypad_multiply },
+    .{ .sdl = .kp_minus, .plat = .keypad_minus },
+    .{ .sdl = .kp_plus, .plat = .keypad_plus },
+    .{ .sdl = .kp_enter, .plat = .keypad_enter },
+    .{ .sdl = .kp_1, .plat = .keypad1 },
+    .{ .sdl = .kp_2, .plat = .keypad2 },
+    .{ .sdl = .kp_3, .plat = .keypad3 },
+    .{ .sdl = .kp_4, .plat = .keypad4 },
+    .{ .sdl = .kp_5, .plat = .keypad5 },
+    .{ .sdl = .kp_6, .plat = .keypad6 },
+    .{ .sdl = .kp_7, .plat = .keypad7 },
+    .{ .sdl = .kp_8, .plat = .keypad8 },
+    .{ .sdl = .kp_9, .plat = .keypad9 },
+    .{ .sdl = .kp_0, .plat = .keypad0 },
+    .{ .sdl = .kp_period, .plat = .keypad_period },
+    .{ .sdl = .application, .plat = .application },
+    .{ .sdl = .power, .plat = .power },
+    .{ .sdl = .kp_equals, .plat = .keypad_equals },
+    .{ .sdl = .func13, .plat = .f13 },
+    .{ .sdl = .func14, .plat = .f14 },
+    .{ .sdl = .func15, .plat = .f15 },
+    .{ .sdl = .func16, .plat = .f16 },
+    .{ .sdl = .func17, .plat = .f17 },
+    .{ .sdl = .func18, .plat = .f18 },
+    .{ .sdl = .func19, .plat = .f19 },
+    .{ .sdl = .func20, .plat = .f20 },
+    .{ .sdl = .func21, .plat = .f21 },
+    .{ .sdl = .func22, .plat = .f22 },
+    .{ .sdl = .func23, .plat = .f23 },
+    .{ .sdl = .func24, .plat = .f24 },
+    .{ .sdl = .execute, .plat = .execute },
+    .{ .sdl = .help, .plat = .help },
+    .{ .sdl = .menu, .plat = .menu },
+    .{ .sdl = .select, .plat = .select },
+    .{ .sdl = .stop, .plat = .stop },
+    .{ .sdl = .again, .plat = .again },
+    .{ .sdl = .undo, .plat = .undo },
+    .{ .sdl = .cut, .plat = .cut },
+    .{ .sdl = .copy, .plat = .copy },
+    .{ .sdl = .paste, .plat = .paste },
+    .{ .sdl = .find, .plat = .find },
+    .{ .sdl = .mute, .plat = .mute },
+    .{ .sdl = .volume_up, .plat = .volume_up },
+    .{ .sdl = .volume_down, .plat = .volume_down },
+    .{ .sdl = .kp_comma, .plat = .keypad_comma },
+    .{ .sdl = .kp_equals_as_400, .plat = .keypad_equals_as400 },
+    .{ .sdl = .alt_erase, .plat = .alt_erase },
+    .{ .sdl = .cancel, .plat = .cancel },
+    .{ .sdl = .clear, .plat = .clear },
+    .{ .sdl = .prior, .plat = .prior },
+    .{ .sdl = .separator, .plat = .separator },
+    .{ .sdl = .out, .plat = .out },
+    .{ .sdl = .oper, .plat = .oper },
+    .{ .sdl = .clear_again, .plat = .clear_again },
+    .{ .sdl = .cr_sel, .plat = .cr_sel },
+    .{ .sdl = .ex_sel, .plat = .ex_sel },
+    .{ .sdl = .kp_00, .plat = .keypad00 },
+    .{ .sdl = .kp_000, .plat = .keypad000 },
+    .{ .sdl = .thousands_separator, .plat = .thousands_separator },
+    .{ .sdl = .decimal_separator, .plat = .decimal_separator },
+    .{ .sdl = .currency_unit, .plat = .currency_unit },
+    .{ .sdl = .currency_subunit, .plat = .currency_subunit },
+    .{ .sdl = .kp_left_paren, .plat = .keypad_left_paren },
+    .{ .sdl = .kp_right_paren, .plat = .keypad_right_paren },
+    .{ .sdl = .kp_left_brace, .plat = .keypad_left_brace },
+    .{ .sdl = .kp_right_brace, .plat = .keypad_right_brace },
+    .{ .sdl = .kp_tab, .plat = .keypad_tab },
+    .{ .sdl = .kp_backspace, .plat = .keypad_backspace },
+    .{ .sdl = .kp_a, .plat = .keypad_a },
+    .{ .sdl = .kp_b, .plat = .keypad_b },
+    .{ .sdl = .kp_c, .plat = .keypad_c },
+    .{ .sdl = .kp_d, .plat = .keypad_d },
+    .{ .sdl = .kp_e, .plat = .keypad_e },
+    .{ .sdl = .kp_f, .plat = .keypad_f },
+    .{ .sdl = .kp_xor, .plat = .keypad_xor },
+    .{ .sdl = .kp_power, .plat = .keypad_power },
+    .{ .sdl = .kp_percent, .plat = .keypad_percent },
+    .{ .sdl = .kp_less, .plat = .keypad_less },
+    .{ .sdl = .kp_greater, .plat = .keypad_greater },
+    .{ .sdl = .kp_ampersand, .plat = .keypad_ampersand },
+    .{ .sdl = .kp_dblampersand, .plat = .keypad_double_ampersand },
+    .{ .sdl = .kp_verticalbar, .plat = .keypad_verticalbar },
+    .{ .sdl = .kp_dbl_vertical_bar, .plat = .keypad_double_vertical_bar },
+    .{ .sdl = .kp_colon, .plat = .keypad_colon },
+    .{ .sdl = .kp_hash, .plat = .keypad_hash },
+    .{ .sdl = .kp_space, .plat = .keypad_space },
+    .{ .sdl = .kp_at, .plat = .keypad_at },
+    .{ .sdl = .kp_exclam, .plat = .keypad_exclam },
+    .{ .sdl = .kp_mem_store, .plat = .keypad_mem_store },
+    .{ .sdl = .kp_mem_recall, .plat = .keypad_mem_recall },
+    .{ .sdl = .kp_mem_clear, .plat = .keypad_mem_clear },
+    .{ .sdl = .kp_mem_add, .plat = .keypad_mem_add },
+    .{ .sdl = .kp_mem_subtract, .plat = .keypad_mem_subtract },
+    .{ .sdl = .kp_mem_multiply, .plat = .keypad_mem_multiply },
+    .{ .sdl = .kp_mem_divide, .plat = .keypad_mem_divide },
+    .{ .sdl = .kp_plus_minus, .plat = .keypad_plus_minus },
+    .{ .sdl = .kp_clear, .plat = .keypad_clear },
+    .{ .sdl = .kp_clear_entry, .plat = .keypad_clear_entry },
+    .{ .sdl = .kp_binary, .plat = .keypad_binary },
+    .{ .sdl = .kp_octal, .plat = .keypad_octal },
+    .{ .sdl = .kp_decimal, .plat = .keypad_decimal },
+    .{ .sdl = .kp_hexadecimal, .plat = .keypad_hexadecimal },
+    .{ .sdl = .left_ctrl, .plat = .left_ctrl },
+    .{ .sdl = .left_shift, .plat = .left_shift },
+    .{ .sdl = .left_alt, .plat = .left_alt },
+    .{ .sdl = .left_gui, .plat = .left_gui },
+    .{ .sdl = .right_ctrl, .plat = .right_ctrl },
+    .{ .sdl = .right_shift, .plat = .right_shift },
+    .{ .sdl = .right_alt, .plat = .right_alt },
+    .{ .sdl = .right_gui, .plat = .right_gui },
+    .{ .sdl = .mode, .plat = .mode },
+    .{ .sdl = .sleep, .plat = .sleep },
+    .{ .sdl = .wake, .plat = .wake },
+    .{ .sdl = .channel_increment, .plat = .channel_increment },
+    .{ .sdl = .channel_decrement, .plat = .channel_decrement },
+    .{ .sdl = .media_play, .plat = .media_play },
+    .{ .sdl = .media_pause, .plat = .media_pause },
+    .{ .sdl = .media_record, .plat = .media_record },
+    .{ .sdl = .media_fast_forward, .plat = .media_fast_forward },
+    .{ .sdl = .media_rewind, .plat = .media_rewind },
+    .{ .sdl = .media_next_track, .plat = .media_next_track },
+    .{ .sdl = .media_previous_track, .plat = .media_previous_track },
+    .{ .sdl = .media_stop, .plat = .media_stop },
+    .{ .sdl = .media_eject, .plat = .media_eject },
+    .{ .sdl = .media_play_pause, .plat = .media_play_pause },
+    .{ .sdl = .media_select, .plat = .media_select },
+    .{ .sdl = .ac_new, .plat = .ac_new },
+    .{ .sdl = .ac_open, .plat = .ac_open },
+    .{ .sdl = .ac_close, .plat = .ac_close },
+    .{ .sdl = .ac_exit, .plat = .ac_exit },
+    .{ .sdl = .ac_save, .plat = .ac_save },
+    .{ .sdl = .ac_print, .plat = .ac_print },
+    .{ .sdl = .ac_properties, .plat = .ac_properties },
+    .{ .sdl = .ac_search, .plat = .ac_search },
+    .{ .sdl = .ac_home, .plat = .ac_home },
+    .{ .sdl = .ac_back, .plat = .ac_back },
+    .{ .sdl = .ac_forward, .plat = .ac_forward },
+    .{ .sdl = .ac_stop, .plat = .ac_stop },
+    .{ .sdl = .ac_refresh, .plat = .ac_refresh },
+    .{ .sdl = .ac_bookmarks, .plat = .ac_bookmarks },
+    .{ .sdl = .soft_left, .plat = .soft_left },
+    .{ .sdl = .soft_right, .plat = .soft_right },
+    .{ .sdl = .call, .plat = .call },
+    .{ .sdl = .end_call, .plat = .end_call },
+    .{ .sdl = .left_tab, .plat = .left_tab },
+    .{ .sdl = .level5_shift, .plat = .level5_shift },
+    .{ .sdl = .multi_key_compose, .plat = .multi_key_compose },
+    .{ .sdl = .left_meta, .plat = .left_meta },
+    .{ .sdl = .right_meta, .plat = .right_meta },
+    .{ .sdl = .left_hyper, .plat = .left_hyper },
+    .{ .sdl = .right_hyper, .plat = .right_hyper },
 };
 
 fn sdlKeycodeToPlatformKeycode(keycode: ?sdl3.keycode.Keycode) desc.Keycode {
-    if (keycode == null) return .Unknown;
+    if (keycode == null) return .unknown;
     inline for (key_pairs) |p| if (p.sdl == keycode.?) return p.plat;
 
-    return .Unknown;
+    return .unknown;
 }
 
 fn platformKeycodeToSdlKeycode(keycode: desc.Keycode) ?sdl3.keycode.Keycode {
@@ -589,11 +773,11 @@ fn platformKeycodeToSdlKeycode(keycode: desc.Keycode) ?sdl3.keycode.Keycode {
 
 const MousePair = struct { sdl: sdl3.mouse.Button, plat: desc.MouseButton };
 const mouse_pairs = [_]MousePair{
-    .{ .sdl = .left, .plat = .Left },
-    .{ .sdl = .middle, .plat = .Middle },
-    .{ .sdl = .right, .plat = .Right },
-    .{ .sdl = .x1, .plat = .SideButtonBack },
-    .{ .sdl = .x2, .plat = .SideButtonForward },
+    .{ .sdl = .left, .plat = .left },
+    .{ .sdl = .middle, .plat = .middle },
+    .{ .sdl = .right, .plat = .right },
+    .{ .sdl = .x1, .plat = .side_button_back },
+    .{ .sdl = .x2, .plat = .side_button_forward },
 };
 
 fn sdlMouseButtonToPlatformMouseButton(button: sdl3.mouse.Button) desc.MouseButton {
@@ -608,29 +792,29 @@ fn platformMouseButtonToSdlMouseButton(button: desc.MouseButton) sdl3.mouse.Butt
 
 const GamepadButtonPair = struct { sdl: sdl3.gamepad.Button, plat: desc.GamepadButton };
 const gamepad_button_pairs = [_]GamepadButtonPair{
-    .{ .sdl = .north, .plat = .North },
-    .{ .sdl = .south, .plat = .South },
-    .{ .sdl = .east, .plat = .East },
-    .{ .sdl = .west, .plat = .West },
-    .{ .sdl = .dpad_up, .plat = .DPadUp },
-    .{ .sdl = .dpad_down, .plat = .DPadDown },
-    .{ .sdl = .dpad_left, .plat = .DPadLeft },
-    .{ .sdl = .dpad_right, .plat = .DPadRight },
-    .{ .sdl = .left_stick, .plat = .LeftStickClick },
-    .{ .sdl = .right_stick, .plat = .RightStickClick },
-    .{ .sdl = .touchpad, .plat = .TouchpadClick },
-    .{ .sdl = .left_shoulder, .plat = .LeftShoulder },
-    .{ .sdl = .right_shoulder, .plat = .RightShoulder },
-    .{ .sdl = .start, .plat = .Start },
-    .{ .sdl = .guide, .plat = .Guide },
-    .{ .sdl = .back, .plat = .Select },
+    .{ .sdl = .north, .plat = .north },
+    .{ .sdl = .south, .plat = .south },
+    .{ .sdl = .east, .plat = .east },
+    .{ .sdl = .west, .plat = .west },
+    .{ .sdl = .dpad_up, .plat = .dpad_up },
+    .{ .sdl = .dpad_down, .plat = .dpad_down },
+    .{ .sdl = .dpad_left, .plat = .dpad_left },
+    .{ .sdl = .dpad_right, .plat = .dpad_right },
+    .{ .sdl = .left_stick, .plat = .left_stick_click },
+    .{ .sdl = .right_stick, .plat = .right_stick_click },
+    .{ .sdl = .touchpad, .plat = .touchpad_click },
+    .{ .sdl = .left_shoulder, .plat = .left_shoulder },
+    .{ .sdl = .right_shoulder, .plat = .right_shoulder },
+    .{ .sdl = .start, .plat = .start },
+    .{ .sdl = .guide, .plat = .guide },
+    .{ .sdl = .back, .plat = .select },
     // While a misc button, it's commonly utilized on many controllers,
     // like Share on xbox X/S, Mic/Mute on dualsense, Quick Access on steam controller, etc.
-    .{ .sdl = .misc1, .plat = .Utility },
-    .{ .sdl = .left_paddle1, .plat = .TopLeftPaddle },
-    .{ .sdl = .left_paddle2, .plat = .BottomLeftPaddle },
-    .{ .sdl = .right_paddle1, .plat = .TopRightPaddle },
-    .{ .sdl = .right_paddle2, .plat = .BottomRightPaddle },
+    .{ .sdl = .misc1, .plat = .utility },
+    .{ .sdl = .left_paddle1, .plat = .top_left_paddle },
+    .{ .sdl = .left_paddle2, .plat = .bottom_left_paddle },
+    .{ .sdl = .right_paddle1, .plat = .top_right_paddle },
+    .{ .sdl = .right_paddle2, .plat = .bottom_right_paddle },
 };
 
 fn sdlGamepadButtonToPlatformGamepadButton(button: sdl3.gamepad.Button) desc.GamepadButton {
@@ -645,12 +829,12 @@ fn platformGamepadButtonToSdlGamepadButton(button: desc.GamepadButton) sdl3.game
 
 const GamepadAxisPair = struct { sdl: sdl3.gamepad.Axis, plat: desc.GamepadAxis };
 const gamepad_axis_pairs = [_]GamepadAxisPair{
-    .{ .sdl = .left_trigger, .plat = .LeftTrigger },
-    .{ .sdl = .right_trigger, .plat = .RightTrigger },
-    .{ .sdl = .left_x, .plat = .LeftStickX },
-    .{ .sdl = .left_y, .plat = .LeftStickY },
-    .{ .sdl = .right_x, .plat = .RightStickX },
-    .{ .sdl = .right_y, .plat = .RightStickY },
+    .{ .sdl = .left_trigger, .plat = .left_trigger },
+    .{ .sdl = .right_trigger, .plat = .right_trigger },
+    .{ .sdl = .left_x, .plat = .left_stick_x },
+    .{ .sdl = .left_y, .plat = .left_stick_y },
+    .{ .sdl = .right_x, .plat = .right_stick_x },
+    .{ .sdl = .right_y, .plat = .right_stick_y },
 };
 
 fn sdlGamepadAxisToPlatformGamepadAxis(axis: sdl3.gamepad.Axis) desc.GamepadAxis {
@@ -661,4 +845,47 @@ fn sdlGamepadAxisToPlatformGamepadAxis(axis: sdl3.gamepad.Axis) desc.GamepadAxis
 fn platformGamepadAxisToSdlGamepadAxis(axis: desc.GamepadAxis) sdl3.gamepad.Axis {
     inline for (gamepad_axis_pairs) |p| if (p.plat == axis) return p.sdl;
     unreachable;
+}
+
+const gamepad_type_pairs = [_]struct { sdl: sdl3.gamepad.Type, plat: desc.GamepadType }{
+    .{ .sdl = .standard, .plat = .generic },
+    .{ .sdl = .xbox360, .plat = .xbox_360 },
+    .{ .sdl = .xbox_one, .plat = .xbox_one },
+    .{ .sdl = .ps3, .plat = .playstation_3 },
+    .{ .sdl = .ps4, .plat = .playstation_4 },
+    .{ .sdl = .ps5, .plat = .playstation_5 },
+    .{ .sdl = .switch_pro, .plat = .nintendo_switch_pro },
+    .{ .sdl = .switch_joycon_left, .plat = .nintendo_switch_left_joycon },
+    .{ .sdl = .switch_joycon_right, .plat = .nintendo_switch_right_joycon },
+    .{ .sdl = .switch_joycon_pair, .plat = .nintendo_switch_joycon_pair },
+    .{ .sdl = .gamecube, .plat = .nintendo_gamecube },
+};
+
+fn sdlGamepadTypeToPlatformGamepadType(typ: ?sdl3.gamepad.Type) desc.GamepadType {
+    if (typ == null) return .generic;
+    inline for (gamepad_type_pairs) |p| if (p.sdl == typ.?) return p.plat;
+    unreachable;
+}
+
+fn platformGamepadTypeToSdlGamepadType(typ: desc.GamepadType) sdl3.gamepad.Type {
+    inline for (gamepad_type_pairs) |p| if (p.plat == typ) return p.sdl;
+    unreachable;
+}
+
+fn windowScale(window_id: ?sdl3.video.WindowId) [2]f32 {
+    const id = window_id orelse return .{ 1, 1 };
+    const w = sdl3.video.Window.fromId(id) catch return .{ 1, 1 };
+    const sx, const sy = w.getSize() catch return .{ 1, 1 };
+    return .{ @floatFromInt(sx), @floatFromInt(sy) };
+}
+
+fn getTimestamp(event: sdl3.events.Event) u64 {
+    return switch (event) {
+        inline else => |e| blk: {
+            const T = @TypeOf(e);
+            if (T == sdl3.events.Common) break :blk e.timestamp;
+            if (@hasField(T, "common")) break :blk e.common.timestamp;
+            break :blk 0;
+        },
+    };
 }

@@ -6,11 +6,12 @@ const Host = @import("Host.zig");
 const Perf = @import("../../perf/Perf.zig");
 
 const PerfCategory = Perf.Category("scripting.bind.wrap");
-pub const ParamKind = enum { host, lua_state, via_self, lua };
+pub const ParamKind = enum { host, lua_state, via_self, lua, allocator };
 
 pub fn classify(comptime P: type, comptime via: ?type) ParamKind {
     if (hostField(P) != null) return .host;
     if (P == *zlua.Lua) return .lua_state;
+    if (P == std.mem.Allocator) return .allocator;
     if (via != null and P == via.?.To) return .via_self;
     return .lua;
 }
@@ -52,11 +53,14 @@ pub fn Wrap(comptime Mar: type) type {
                 pub fn call(l: *zlua.Lua) i32 {
                     const z = PerfCategory.beginZone(@src(), "Lua engine invocation");
                     defer PerfCategory.endZone(z);
+                    // create the allocator here because of Scary Longjmp
+                    var allocator: std.heap.ArenaAllocator = .init(l.allocator());
+                    defer allocator.deinit();
 
-                    return invoke(l);
+                    return invoke(l, allocator.allocator());
                 }
 
-                fn invoke(l: *zlua.Lua) i32 {
+                fn invoke(l: *zlua.Lua, allocator: std.mem.Allocator) i32 {
                     var args: std.meta.ArgsTuple(F) = undefined;
                     comptime var next: i32 = 1;
                     comptime var has_self = false;
@@ -83,6 +87,7 @@ pub fn Wrap(comptime Mar: type) type {
                                     next += o.skip_after_self;
                                 }
                             },
+                            .allocator => args[i] = allocator,
                         }
                     }
 

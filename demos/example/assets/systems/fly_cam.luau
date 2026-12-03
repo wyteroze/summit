@@ -1,8 +1,7 @@
 -- Copyright 2026 wyteroze. Licensed under the Apache-2.0 license.
+--!nonstrict
 
 local input = require("@input")
-local windowing = require("@windowing")
-local testModule = require("./testing")
 
 local speed = 1
 local yaw, pitch = 0, 0
@@ -12,57 +11,37 @@ local PITCH_LIMIT = math.rad(89)
 local flyCam: System = {}
 flyCam.query = { "FlyCam" }
 
--- Bool to number
-local function btn(bool)
-    return if bool then 1 else 0
-end
-
 function flyCam.init()
     world:registerComponent("FlyCam")
-
-    input.keyboards.keyPressed:connect(function(key, consumed, win)
-        if consumed or win ~= windowing.mainWindow then return end
-        if key == "Escape" then
-            if input.isCursorLocked() then input.setCursorLocked(false) end
-            if not input.isCursorVisible() then input.setCursorVisible(true) end
-        end
-    end)
-
-    input.mice.buttonPressed:connect(function(btn, consumed, win)
-        if consumed or win ~= windowing.mainWindow then return end
-        if btn == "Left" then
-            if not input.isCursorLocked() then input.setCursorLocked(true) end
-            if input.isCursorVisible() then input.setCursorVisible(false) end
-        end
-    end)
-
-    input.mice.scrolled:connect(function(delta, consumed, win)
-        speed = math.max(0, speed + delta.y)
-    end)
-
-    testModule.sayHi()
 end
 
 function flyCam.update(entity: Entity, dt: number)
-    -- TODO: Why the hell does this work correctly when the `not` is missing??? Fix it.
-    if windowing.mainWindow.focused then return end
+    local mode = input.getCursorMode()
+    if mode == "locked" and input.wasKeyPressed("escape") then 
+        input.setCursorMode("normal")
+        mode = "normal"
+    elseif mode == "normal" and input.wasMouseButtonPressed("left") then
+        input.setCursorMode("locked")
+        mode = "locked"
+    end
 
-    -- Big TODO: Make engine APIs not OOP-based.
-    local kb = input.getKeyboard(1) :: Keyboard
-    local ms = input.getMouse(1) :: Mouse
+    if mode == "locked" then
+        const dx, dy = input.getMouseDelta()
+        speed = math.max(0, speed + select(-1, input.getScrollDelta()))
 
-    local msDelta = if input.isCursorLocked() then ms:getMoveDelta() else Vec2.zero
-    yaw += msDelta.x * RADIANS_PER_PIXEL
-    pitch = math.clamp(pitch + msDelta.y * RADIANS_PER_PIXEL, -PITCH_LIMIT, PITCH_LIMIT)
-    entity.Rotation = Quat.fromEuler(Vec3.new(pitch, yaw, 0))
+        yaw += dx * RADIANS_PER_PIXEL
+        pitch = math.clamp(pitch + dy * RADIANS_PER_PIXEL, -PITCH_LIMIT, PITCH_LIMIT)
+        
+        const rotation = Quat.fromEuler(Vec3.new(pitch, yaw, 0))
+        entity.Rotation = rotation
+    end
 
-    local move = Vec3.new(
-        (btn(kb:isKeyPressed("D")) - btn(kb:isKeyPressed("A"))),
-        (btn(kb:isKeyPressed("Space")) - btn(kb:isKeyPressed("LeftShift"))),
-        (btn(kb:isKeyPressed("W")) - btn(kb:isKeyPressed("S")))
-    ):scale(dt * speed)
-
-    entity.Position += entity.Rotation:rotate(move)
+    const move = entity.Rotation:rotate(Vec3.new(
+        input.getKeyAxis("d", "a"),
+        input.getKeyAxis("space", "leftShift"),
+        input.getKeyAxis("w", "s")
+    ):scale(dt * speed))
+    entity.Position += move
 end
 
 function flyCam.deinit()

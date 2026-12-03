@@ -8,6 +8,7 @@ const signal = @import("signal.zig");
 const Perf = @import("../../perf/Perf.zig");
 
 const PerfCategory = Perf.Category("scripting.Marshal");
+const max_exact = 1 << (std.math.floatMantissaBits(f64) + 1);
 
 pub fn Marshal(comptime Reg: type) type {
     return struct {
@@ -33,7 +34,10 @@ pub fn Marshal(comptime Reg: type) type {
                 },
                 .int => {
                     if (!l.isNumber(idx)) l.typeError(idx, "integer");
-                    return @intCast(l.toInteger(idx) catch unreachable);
+                    const d = l.toNumber(idx) catch l.typeError(idx, "integer");
+                    if (d != @floor(d) or @abs(d) > max_exact) l.typeError(idx, "integer");
+                    return std.math.cast(T, @as(i64, @intFromFloat(d))) orelse
+                        l.typeError(idx, "integer out of range");
                 },
                 .float => {
                     if (!l.isNumber(idx)) l.typeError(idx, "number");
@@ -66,7 +70,11 @@ pub fn Marshal(comptime Reg: type) type {
             if (comptime signalOf(T)) |Sig| return pushHandle(l, signal.Handle(Sig){ .signal = v });
             switch (@typeInfo(T)) {
                 .bool => l.pushBoolean(v),
-                .int, .comptime_int => l.pushInteger(@intCast(v)),
+                .int, .comptime_int => {
+                    if (v > max_exact or v < -max_exact)
+                        l.raiseErrorStr("Integer is too large to represent in lua", .{});
+                    l.pushNumber(@floatFromInt(v));
+                },
                 .float, .comptime_float => l.pushNumber(@floatCast(v)),
                 .optional => if (v) |x| push(l, x) else l.pushNil(),
                 .@"enum" => switch (v) {
@@ -81,9 +89,32 @@ pub fn Marshal(comptime Reg: type) type {
                     }
                 },
 
-                .pointer => if (T == []const u8) {
-                    _ = l.pushString(v);
-                } else @compileError(std.fmt.comptimePrint("Cannot marshal pointers to Lua, but got type {s}", .{@typeName(T)})),
+                .pointer => |p| {
+                    if (p.size == .slice) {
+                        // It's a string
+                        if (T == []const u8) {
+                            _ = l.pushString(v);
+                            return;
+                        }
+
+                        // Not a string, push a table.
+                        l.createTable(@intCast(v.len), 0);
+                        for (v, 1..) |val, i| {
+                            push(l, val);
+                            l.setIndexRaw(-2, @intCast(i));
+                        }
+                    } else {
+                        @compileError(std.fmt.comptimePrint("Cannot marshal non-slice pointers to Lua, but got type {s}", .{@typeName(T)}));
+                    }
+                },
+                .array => |a| {
+                    l.createTable(@intCast(a.len), 0);
+                    for (v, 1..) |val, i| {
+                        push(l, val);
+                        l.setIndexRaw(-2, @intCast(i));
+                    }
+                },
+
                 else => @compileError(std.fmt.comptimePrint("Type {s} cannot be marshalled to Lua", .{@typeName(T)})),
             }
         }
