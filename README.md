@@ -12,8 +12,8 @@ Summit is fully free and open-source under the Apache-2.0 license.
 
 ### Status
 
-Summit is still in very early development. Some of what you'd expect from a game engine is present,
-but it's not fully developed, and many important pieces are still missing.
+Summit is still in very early development. A good chunk of what you'd expect from a game engine is present,
+but it's not fully developed, and many important pieces are still missing or need to be polished.
 
 **Zig/Luau version**: Summit is written in Zig, and it uses Luau for scripting.
 As these are rapidly changing languages, Summit does not keep up with them.
@@ -40,9 +40,8 @@ These items aren't guaranteed, and priorities may change down the road.
 
 ### Later
 - Editor (needed to decouple asset processing from the base runtime, unblocking platforms like web/mobile)
-- Input actions and gamepad/touch support
-- Multithreading, profiling, and performance work
-- IO, HTTP, and file scripting APIs
+- Multithreading and performance work
+- IO, and HTTP scripting APIs
 - Audio improvements: effects, buses, audio graph
 - Video support
 - Particle and animation systems
@@ -60,7 +59,7 @@ These items aren't guaranteed, and priorities may change down the road.
 > This will change very soon in the future, and it's very easy to add new OS/arch support yourself if you want to contribute.
 
 1. Install latest stable version of Zig (https://ziglang.org/download/)
-2. Clone and open the repo (`git clone https://github.com/wyteroze/summit.git`, then `cd summit`)
+2. Clone and open the repo (`git clone --recurse-submodules https://github.com/wyteroze/summit.git`, then `cd summit`)
 3. Run the build command with your needed target and backend (example: `zig build -Dbackend=vulkan` and optionally add a target: `-Dtarget=aarch64-macos`)
 4. Run the executable and provide a path to a folder containing a `Summit.toml` file (example: `./zig-out/bin/summit --project=demos/example`)
 5. Done
