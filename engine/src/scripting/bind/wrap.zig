@@ -32,6 +32,7 @@ pub fn signature(comptime F: type, comptime via: ?type) Signature {
             .lua_state => raw = true,
             .via_self => lua = lua ++ .{via.?.From},
             .lua => lua = lua ++ .{P.?},
+            .allocator => inj = inj ++ .{"Allocator"},
         };
         return .{ .lua_params = lua, .injected = inj, .raw = raw };
     }

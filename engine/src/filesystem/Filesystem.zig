@@ -218,6 +218,7 @@ pub const api = bind.module("fs", .{
         bind.func("list", luaList).doc(.{
             .since = "0.0.2",
             .summary = "Returns a list of files/directories in the given path.",
+            .returns_luau = "{ string }",
         }),
         bind.func("createDirectory", createDirectory).doc(.{
             .since = "0.0.2",

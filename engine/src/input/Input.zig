@@ -730,7 +730,7 @@ pub const api = bind.module("input", .{
             \\When `position` and `radius` are not provided, the rumble applies to all available motors.
             \\
             \\The left and right rumble motors are positioned at `(-1, -0.3, 0)` and `(1, -0.3, 0)` respectively,
-            \\while trigger motors are located at `(-0.5, 0.5, 1)` and `(-0.5, 0.5, 1)`. 
+            \\while trigger motors are located at `(-0.5, 0.5, 1)` and `(0.5, 0.5, 1)`. 
             \\
             \\To stop all rumble, provide an intensity of `0` with a duration greater than `0`.
             ,
@@ -759,4 +759,13 @@ pub const api = bind.module("input", .{
             .summary = "Returns a list of touch events that occurred this frame.",
         }),
     },
+}).doc(.{
+    .since = "0.1.0",
+    .summary = "Module that provides functionality for capturing and controlling user input from keyboards, mice, gamepads, and touch devices.",
+    .body =
+    \\The input module provides functionality for capturing and controlling user input from keyboards, mice, gamepads, and touch devices.
+    \\
+    \\Most functions take an optional device ID. When it's omitted, the function considers input from **all** devices of that kind, so you don't have to care which keyboard or mouse something came from. 
+    \\Device IDs come from `getDevices`, or the `device` field of input events. Note that they are specific per-device, so gamepad ID 1 is different from mouse ID 1.
+    ,
 });

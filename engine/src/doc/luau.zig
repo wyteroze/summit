@@ -103,7 +103,11 @@ pub fn luau(comptime T: type, comptime Reg: type, comptime dir: Dir) []const u8 
             .optional => |o| opt(luau(o.child, Reg, dir)),
             .@"enum" => names.shortTypeName(T),
             .@"union" => unionType(T, null, Reg, dir),
-            .pointer => if (T == []const u8 or T == [:0]const u8) "string" else @compileError("Unmarshallable type: " ++ @typeName(T)),
+            .pointer => |p| blk: {
+                if (T == []const u8 or T == [:0]const u8) break :blk "string";
+                if (p.size != .slice) @compileError("Unmarshallable type: " ++ @typeName(T));
+                break :blk std.fmt.comptimePrint("{{{s}}}", .{luau(p.child, Reg, dir)});
+            },
             .@"struct" => anonTable(T, Reg, dir),
             .void => "()",
             else => @compileError("Unmarshallable type: " ++ @typeName(T)),
