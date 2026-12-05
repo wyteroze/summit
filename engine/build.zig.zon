@@ -1,7 +1,7 @@
 // Copyright 2026 wyteroze. Licensed under the Apache-2.0 license.
 
 .{
-    .name = .engine,
+    .name = .summit,
     .version = "0.1.0",
 
     .fingerprint = 0xe8a81a8d888634b2,

@@ -160,7 +160,7 @@ pub fn build(b: *std.Build) !void {
     engine_options.addOption(diligent_vendor.Backend, "backend", backend);
 
     const engine_mod = b.addModule("engine", .{
-        .root_source_file = b.path("src/engine.zig"),
+        .root_source_file = b.path("src/root.zig"),
         .target = target,
         .optimize = optimize,
         .imports = &.{
