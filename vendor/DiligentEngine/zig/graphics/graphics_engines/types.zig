@@ -605,9 +605,108 @@ pub const D3D12ValidationFlags = enum(u32) {
 pub const EngineD3D12CreateInfo = extern struct {
     base: EngineCreateInfo = .{},
 
+    /// Name of the D3D12 DLL to load. Ignored on UWP.
     d3d12_dll_name: [*:0]const u8 = "d3d12.dll",
 
+    /// Direct3D12-specific validation options, see Diligent::D3D12_VALIDATION_FLAGS.
     validation_flags: D3D12ValidationFlags = .break_on_corruption,
+
+    /// Size of the CPU descriptor heap allocations for different heap types.
+    cpu_descriptor_heap_allocation_size: [4]u32 = .{
+        8192, // D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV
+        2048, // D3D12_DESCRIPTOR_HEAP_TYPE_SAMPLER
+        1024, // D3D12_DESCRIPTOR_HEAP_TYPE_RTV
+        1024, // D3D12_DESCRIPTOR_HEAP_TYPE_DSV
+    },
+
+    /// The size of the GPU descriptor heap region designated to static/mutable
+    /// shader resource variables.
+    /// Every Shader Resource Binding object allocates one descriptor
+    /// per any static/mutable shader resource variable (every array
+    /// element counts) when the object is created. All required descriptors
+    /// are allocated in one continuous chunk.
+    /// GPUDescriptorHeapSize defines the total number of all descriptors
+    /// that can be allocated across all SRB objects.
+    /// Note that due to heap fragmentation, releasing two chunks of sizes
+    /// N and M does not necessarily make the chunk of size N+M available.
+    ///
+    /// When the application exits, the engine prints the GPU descriptor heap
+    /// statistics to the log, for example:
+    ///
+    ///     Diligent Engine: Info: D3D12_DESCRIPTOR_HEAP_TYPE_SAMPLER     GPU heap max allocated size (static|dynamic): 0/128 (0.00%) | 0/1920 (0.00%).
+    ///     Diligent Engine: Info: D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV GPU heap max allocated size (static|dynamic): 9/16384 (0.05%) | 128/32768 (0.39%).
+    ///
+    /// An application should monitor the GPU descriptor heap statistics and
+    /// set GPUDescriptorHeapSize and GPUDescriptorHeapDynamicSize accordingly.
+    gpu_descriptor_heap_size: [2]u32 = .{
+        16384, // D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV
+        1024, // D3D12_DESCRIPTOR_HEAP_TYPE_SAMPLER
+    },
+
+    /// The size of the GPU descriptor heap region designated to dynamic
+    /// shader resource variables.
+    /// Every Shader Resource Binding object allocates one descriptor
+    /// per any dynamic shader resource variable (every array element counts)
+    /// every time the object is committed via IDeviceContext::CommitShaderResources.
+    /// All used dynamic descriptors are discarded at the end of the frame
+    /// and recycled when they are no longer used by the GPU.
+    /// GPUDescriptorHeapDynamicSize defines the total number of descriptors
+    /// that can be used for dynamic variables across all SRBs and all frames
+    /// currently in flight.
+    /// Note that in Direct3D12, the size of sampler descriptor heap is limited
+    /// by 2048. Since Diligent Engine allocates single heap for all variable types,
+    /// `GPUDescriptorHeapSize[1] + GPUDescriptorHeapDynamicSize[1]` must not
+    /// exceed 2048.
+    gpu_descriptor_heap_dynamic_size: [2]u32 = .{
+        8192, // D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV
+        1024, // D3D12_DESCRIPTOR_HEAP_TYPE_SAMPLER
+    },
+
+    /// The size of the chunk that dynamic descriptor allocations manager
+    /// requests from the main GPU descriptor heap.
+    /// The total number of dynamic descriptors available across all frames in flight is
+    /// defined by `GPUDescriptorHeapDynamicSize`. Every device context allocates dynamic
+    /// descriptors in two stages: it first requests a chunk from the global heap, and the
+    /// performs linear suballocations from this chunk in a lock-free manner. The size of
+    /// this chunk is defined by `DynamicDescriptorAllocationChunkSize`, thus there will be total
+    /// `GPUDescriptorHeapDynamicSize/DynamicDescriptorAllocationChunkSize` chunks in
+    /// the heap of each type.
+    dynamic_descriptor_allocation_chunk_size: [2]u32 = .{
+        256, // D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV
+        32, // D3D12_DESCRIPTOR_HEAP_TYPE_SAMPLER
+    },
+
+    /// A device context uses dynamic heap when it needs to allocate temporary
+    /// CPU-accessible memory to update a resource via IDeviceContext::UpdateBuffer() or
+    /// IDeviceContext::UpdateTexture(), or to map dynamic resources.
+    /// Device contexts first request a chunk of memory from global dynamic
+    /// resource manager and then suballocate from this chunk in a lock-free
+    /// fashion. `DynamicHeapPageSize` defines the size of this chunk.
+    dynamic_heap_page_size: u32 = 1 << 20,
+
+    /// Number of dynamic heap pages that will be reserved by the
+    /// global dynamic heap manager to avoid page creation at run time.
+    num_dynamic_heap_pages_to_reserve: u32 = 1,
+
+    /// Query pool size for each query type.
+    /// In Direct3D12, queries are allocated from the pool, and
+    /// QueryPoolSizes array specifies the number of queries
+    /// one pool may contain multiple queries of different types.
+    /// of each type that will be allocated from a single pool.
+    /// The engine will create as many pools as necessary to
+    /// satisfy the requested number of queries.
+    query_pool_sizes: [c.QUERY_TYPE_NUM_TYPES]u32 = .{
+        0, // Ignored
+        128, // QUERY_TYPE_OCCLUSION
+        128, // QUERY_TYPE_BINARY_OCCLUSION
+        512, // QUERY_TYPE_TIMESTAMP
+        128, // QUERY_TYPE_PIPELINE_STATISTICS
+        256, // QUERY_TYPE_DURATION
+    },
+
+    /// Path to DirectX Shader Compiler, which is required to use Shader Model 6.0+ features.
+    /// By default, the engine will search for "dxcompiler.dll".
+    dx_compiler_path: ?[*:0]const u8 = null,
 
     comptime {
         helpers.ensureSame(@This(), c.EngineD3D12CreateInfo);
