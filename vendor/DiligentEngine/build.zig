@@ -577,6 +577,8 @@ pub fn build(b: *std.Build) !void {
             try list.append(b.allocator, "src/DXCompilerLibrary.cpp");
             try list.append(b.allocator, "src/DXBCUtils.cpp");
             try list.append(b.allocator, "../../ThirdParty/GPUOpenShaderUtils/DXBCChecksum.cpp");
+        } else {
+            try list.append(b.allocator, "src/DXILUtilsStub.cpp");
         }
 
         _ = c.add(.{
