@@ -209,6 +209,99 @@ const gl_src: []const []const u8 = &.{
     "src/SwapChainGLImpl.cpp",
 };
 
+const d3d_base_src: []const []const u8 = &.{
+    "src/D3DCommonTypeConversions.cpp",
+    "src/D3DShaderResourceValidation.cpp",
+    "src/DXGITypeConversions.cpp",
+    "src/ShaderD3DBase.cpp",
+    "src/ShaderResources.cpp",
+    "src/SwapChainD3DBase.cpp",
+};
+
+const generate_mips_shaders: []const []const u8 = &.{
+    "GenerateMipsGammaCS",
+    "GenerateMipsGammaOddCS",
+    "GenerateMipsGammaOddXCS",
+    "GenerateMipsGammaOddYCS",
+    "GenerateMipsLinearCS",
+    "GenerateMipsLinearOddCS",
+    "GenerateMipsLinearOddXCS",
+    "GenerateMipsLinearOddYCS",
+};
+
+const d3d11_src: []const []const u8 = &.{
+    "src/BufferD3D11Impl.cpp",
+    "src/BufferViewD3D11Impl.cpp",
+    "src/CommandListD3D11Impl.cpp",
+    "src/D3D11TypeConversions.cpp",
+    "src/DeviceContextD3D11Impl.cpp",
+    "src/DeviceMemoryD3D11Impl.cpp",
+    "src/DeviceObjectArchiveD3D11.cpp",
+    "src/DearchiverD3D11Impl.cpp",
+    "src/EngineFactoryD3D11.cpp",
+    "src/FenceD3D11Impl.cpp",
+    "src/FramebufferD3D11Impl.cpp",
+    "src/GUIDDef.cpp",
+    "src/PipelineResourceSignatureD3D11Impl.cpp",
+    "src/PipelineStateD3D11Impl.cpp",
+    "src/QueryD3D11Impl.cpp",
+    "src/RenderDeviceD3D11Impl.cpp",
+    "src/RenderPassD3D11Impl.cpp",
+    "src/SamplerD3D11Impl.cpp",
+    "src/ShaderD3D11Impl.cpp",
+    "src/ShaderResourceBindingD3D11Impl.cpp",
+    "src/ShaderResourceCacheD3D11.cpp",
+    "src/ShaderResourcesD3D11.cpp",
+    "src/ShaderVariableManagerD3D11.cpp",
+    "src/SwapChainD3D11Impl.cpp",
+    "src/Texture1D_D3D11.cpp",
+    "src/Texture2D_D3D11.cpp",
+    "src/Texture3D_D3D11.cpp",
+    "src/TextureBaseD3D11.cpp",
+    "src/TextureViewD3D11Impl.cpp",
+};
+
+const d3d12_src: []const []const u8 = &.{
+    "src/BottomLevelASD3D12Impl.cpp",
+    "src/BufferD3D12Impl.cpp",
+    "src/BufferViewD3D12Impl.cpp",
+    "src/CommandContext.cpp",
+    "src/CommandListManager.cpp",
+    "src/CommandQueueD3D12Impl.cpp",
+    "src/D3D12DynamicHeap.cpp",
+    "src/D3D12TypeConversions.cpp",
+    "src/D3D12Utils.cpp",
+    "src/DescriptorHeap.cpp",
+    "src/DeviceContextD3D12Impl.cpp",
+    "src/DeviceMemoryD3D12Impl.cpp",
+    "src/DeviceObjectArchiveD3D12.cpp",
+    "src/EngineFactoryD3D12.cpp",
+    "src/FenceD3D12Impl.cpp",
+    "src/FramebufferD3D12Impl.cpp",
+    "src/GenerateMips.cpp",
+    "src/PipelineResourceSignatureD3D12Impl.cpp",
+    "src/PipelineStateCacheD3D12Impl.cpp",
+    "src/PipelineStateD3D12Impl.cpp",
+    "src/QueryD3D12Impl.cpp",
+    "src/QueryManagerD3D12.cpp",
+    "src/RenderDeviceD3D12Impl.cpp",
+    "src/RenderPassD3D12Impl.cpp",
+    "src/RootParamsManager.cpp",
+    "src/RootSignature.cpp",
+    "src/SamplerD3D12Impl.cpp",
+    "src/DearchiverD3D12Impl.cpp",
+    "src/ShaderBindingTableD3D12Impl.cpp",
+    "src/ShaderD3D12Impl.cpp",
+    "src/ShaderResourceBindingD3D12Impl.cpp",
+    "src/ShaderResourceCacheD3D12.cpp",
+    "src/ShaderResourcesD3D12.cpp",
+    "src/ShaderVariableManagerD3D12.cpp",
+    "src/SwapChainD3D12Impl.cpp",
+    "src/TextureD3D12Impl.cpp",
+    "src/TextureViewD3D12Impl.cpp",
+    "src/TopLevelASD3D12Impl.cpp",
+};
+
 const Spec = struct {
     name: []const u8,
     /// Relative to DiligentCore/
@@ -305,6 +398,29 @@ const Ctx = struct {
             .macos => "VK_USE_PLATFORM_METAL_EXT",
             else => unreachable,
         };
+    }
+
+    fn anyD3D(c: *const Ctx) bool {
+        return c.backends.d3d11 or c.backends.d3d12;
+    }
+
+    fn compileGenerateMips(c: *Ctx) LazyPath {
+        const b = c.b;
+        const wf = b.addWriteFiles();
+        for (generate_mips_shaders) |name| {
+            const fxc = b.addSystemCommand(&.{
+                "fxc", "/nologo",                "/T", "cs_5_0", "/E", "main",
+                "/Vn", b.fmt("g_p{s}", .{name}),
+            });
+            fxc.addArg("/Fh");
+            const out = fxc.addOutputFileArg(b.fmt("{s}.h", .{name}));
+            fxc.addFileArg(c.root.path(b, b.fmt(
+                "Graphics/GraphicsEngineD3D12/shaders/GenerateMips/{s}.hlsl",
+                .{name},
+            )));
+            _ = wf.addCopyFile(out, b.fmt("GenerateMips/{s}.h", .{name}));
+        }
+        return wf.getDirectory();
     }
 
     fn add(c: *Ctx, s: Spec) *Compile {
@@ -428,10 +544,15 @@ pub fn build(b: *std.Build) !void {
             .macos => try list.append(b.allocator, "src/DXCompilerLibraryMacOS.cpp"),
             else => unreachable,
         }
-        if (os != .windows) try list.append(b.allocator, "../../ThirdParty/DirectXShaderCompiler/dxc/Support/WinAdapter.cpp");
+        if (os != .windows)
+            try list.append(b.allocator, "../../ThirdParty/DirectXShaderCompiler/dxc/Support/WinAdapter.cpp");
         if (c.backends.vulkan) {
             try list.append(b.allocator, "src/SPIRVShaderResources.cpp");
             try list.append(b.allocator, "src/SPIRVUtils.cpp");
+        }
+        if (c.anyD3D()) {
+            try list.append(b.allocator, "src/DXCompiler.cpp");
+            try list.append(b.allocator, "src/DXCompilerLibrary.cpp");
         }
 
         _ = c.add(.{
@@ -480,7 +601,9 @@ pub fn build(b: *std.Build) !void {
                 .{ "NOMINMAX", "1" },
             },
         });
-    } else if (c.backends.gl) {
+    }
+
+    if (c.backends.gl) {
         _ = c.add(.{
             .name = "glew",
             .dir = "ThirdParty/glew",
@@ -513,6 +636,56 @@ pub fn build(b: *std.Build) !void {
                 .{ "GLEW_STATIC", "1" },
                 .{ "DILIGENT_NO_HLSL", "1" },
                 .{ "GL_SILENCE_DEPRECATION", "1" },
+            },
+        });
+    }
+
+    if (c.anyD3D()) {
+        _ = c.add(.{
+            .name = "Diligent-GraphicsEngineD3DBase",
+            .dir = "Graphics/GraphicsEngineD3DBase",
+            .cpp = d3d_base_src,
+            .includes = &.{
+                "Graphics/GraphicsEngineD3DBase/include",
+                "Graphics/GraphicsEngineD3DBase/interface",
+            },
+            .defines = &.{.{ "NOMINMAX", "1" }},
+        });
+    }
+
+    if (c.backends.d3d11) {
+        _ = c.add(.{
+            .name = "Diligent-GraphicsEngineD3D11",
+            .dir = "Graphics/GraphicsEngineD3D11",
+            .cpp = d3d11_src,
+            .includes = &.{
+                "Graphics/GraphicsEngineD3D11/include",
+                "Graphics/GraphicsEngineD3D11/interface",
+                "Graphics/GraphicsEngineD3DBase/include",
+                "Graphics/GraphicsEngineD3DBase/interface",
+            },
+            .defines = &.{.{ "NOMINMAX", "1" }},
+        });
+    }
+
+    if (c.backends.d3d12) {
+        const compiled_shaders = c.compileGenerateMips();
+
+        _ = c.add(.{
+            .name = "Diligent-GraphicsEngineD3D12",
+            .dir = "Graphics/GraphicsEngineD3D12",
+            .cpp = d3d12_src,
+            .includes = &.{
+                "Graphics/GraphicsEngineD3D12/include",
+                "Graphics/GraphicsEngineD3D12/interface",
+                "Graphics/GraphicsEngineD3DBase/include",
+                "Graphics/GraphicsEngineD3DBase/interface",
+                "Graphics/GraphicsEngineNextGenBase/include",
+            },
+            .extra_includes = &.{compiled_shaders},
+            .defines = &.{
+                .{ "NOMINMAX", "1" },
+                .{ "USE_D3D12_LOADER", "1" },
             },
         });
     }
@@ -551,6 +724,12 @@ pub fn build(b: *std.Build) !void {
             tc.mod.linkSystemLibrary("shlwapi", .{});
             tc.mod.linkSystemLibrary("comdlg32", .{});
             if (c.backends.gl) tc.mod.linkSystemLibrary("opengl32", .{});
+            if (c.anyD3D()) {
+                tc.mod.linkSystemLibrary("dxgi", .{});
+                tc.mod.linkSystemLibrary("dxguid", .{});
+                tc.mod.linkSystemLibrary("d3dcompiler_47", .{});
+            }
+            if (c.backends.d3d11) tc.mod.linkSystemLibrary("d3d11", .{});
         },
         else => unreachable,
     }
