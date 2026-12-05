@@ -42,6 +42,10 @@
             .url = "git+https://github.com/sam701/zig-toml?ref=zig-0.17#4a13e49ce7d19ac2df8b87962d9f23c0f5dd5bdd",
             .hash = "toml-0.3.0-bV14BRmkAQDSILPPyXc31aAXPtJa1Uh8Frug3i6InAUc",
         },
+        .zlib = .{
+            .url = "git+https://github.com/allyourcodebase/zlib.git#0042c0a6a4f069a2a4347e2b473d7e3dcdd4c08d",
+            .hash = "zlib-2.1.0-unreleased+1.3.2-ZZQ7lagRAABpWs94-yABW1Zu-TbtIYdRVs5z0mFtwKra",
+        },
     },
 
     .paths = .{ "build.zig", "build.zig.zon", "src", "vendor", "api", "demos", "misc" },

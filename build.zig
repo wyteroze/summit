@@ -102,6 +102,7 @@ pub fn build(b: *std.Build) !void {
     const dep_assimp = b.dependency("zig_assimp", .{ .target = target, .optimize = optimize, .formats = "STL,Obj,FBX,glTF,glTF2", .double = false, .zlib = false });
     const dep_zphysics = b.dependency("zphysics", .{});
     const dep_zslang = b.dependency("zslang", .{ .target = target, .optimize = .fast });
+    const zlib_dep = b.dependency("zlib", .{ .target = target, .optimize = optimize });
 
     const os_headers = switch (target.result.os.tag) {
         .windows => windows_c_headers,
@@ -179,6 +180,7 @@ pub fn build(b: *std.Build) !void {
 
     // Assimp
     const lib_assimp = dep_assimp.artifact("assimp");
+    lib_assimp.root_module.linkLibrary(zlib_dep.artifact("z"));
     engine_mod.linkLibrary(lib_assimp);
     assimp_translator.addIncludePath(lib_assimp.getEmittedIncludeTree());
 
