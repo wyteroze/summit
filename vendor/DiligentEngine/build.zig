@@ -323,12 +323,20 @@ const Ctx = struct {
         c.applyCommon(mod);
         for (s.defines) |d| mod.addCMacro(d[0], d[1]);
 
+        const neon_path = b.fmt("{f}/zig/neon.h", .{b.root});
+        const neon_flags: []const []const u8 = if (c.target.result.cpu.arch == .aarch64 and c.os() == .windows)
+            &.{ "-include", neon_path }
+        else
+            &.{};
+
         const cxx_flags = std.mem.concat(b.allocator, []const u8, &.{
             &.{ "-std=c++17", "-fno-sanitize=undefined" },
+            neon_flags,
             s.flags,
         }) catch @panic("OOM");
         const c_flags = std.mem.concat(b.allocator, []const u8, &.{
             &.{"-fno-sanitize=undefined"},
+            neon_flags,
             s.flags,
         }) catch @panic("OOM");
 
