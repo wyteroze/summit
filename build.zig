@@ -202,7 +202,9 @@ pub fn build(b: *std.Build) !void {
     // zphysics
     engine_mod.linkLibrary(dep_zphysics.artifact("joltc"));
 
-    // Executable
+    // Executable (formerly the separate runtime package)
+    // Note: main.zig must keep using @import("engine") rather than importing
+    // root.zig by path, since that file already belongs to the engine module.
     const exe_mod = b.createModule(.{
         .root_source_file = b.path("src/main.zig"),
         .target = target,
@@ -250,7 +252,7 @@ pub fn build(b: *std.Build) !void {
     run_cmd.step.dependOn(b.getInstallStep());
     run_cmd.addPassthruArgs();
 
-    // Test
+    // Test (engine + executable)
     const test_step = b.step("test", "Test the engine and app");
 
     const engine_test = b.addTest(.{ .root_module = engine_mod });

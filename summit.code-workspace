@@ -4,10 +4,6 @@
             "name": "summit",
             "path": "."
         },
-        {
-            "name": "engine",
-            "path": "engine"
-        }
     ],
 	"settings": {
         "luau-lsp.platform.type": "standard",
