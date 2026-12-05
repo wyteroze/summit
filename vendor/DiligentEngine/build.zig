@@ -1,6 +1,7 @@
 // Copyright 2026 wyteroze. Licensed under the Apache-2.0 license.
 
 const std = @import("std");
+const builtin = @import("builtin");
 const Translator = @import("translate_c").Translator;
 
 const LazyPath = std.Build.LazyPath;
@@ -324,6 +325,7 @@ const Ctx = struct {
     backends: Backends,
     root: LazyPath,
     libs: std.ArrayList(*Compile) = .empty,
+    generate_mips_dir: ?LazyPath = null,
 
     fn os(c: *const Ctx) std.Target.Os.Tag {
         return c.target.result.os.tag;
@@ -405,22 +407,40 @@ const Ctx = struct {
     }
 
     fn compileGenerateMips(c: *Ctx) LazyPath {
+        if (c.generate_mips_dir) |d| return d;
         const b = c.b;
+
+        // If you're not on windows you can't use fxc, so we just use the generated headers.
+        // You can override the fxc path with `-Dfxc`, and compile through wine using `-Dwine`.
+        const fxc_path: ?[]const u8 = b.option([]const u8, "fxc", "Path to fxc.exe") orelse
+            if (builtin.os.tag == .windows) "fxc" else null;
+        const wine = b.option([]const u8, "wine", "Wine binary used to run fxc.exe");
+
+        if (fxc_path == null) {
+            c.generate_mips_dir = b.path("zig/generated");
+            return c.generate_mips_dir.?;
+        }
+
         const wf = b.addWriteFiles();
         for (generate_mips_shaders) |name| {
-            const fxc = b.addSystemCommand(&.{
-                "fxc", "/nologo",                "/T", "cs_5_0", "/E", "main",
-                "/Vn", b.fmt("g_p{s}", .{name}),
+            const run = if (builtin.os.tag != .windows)
+                b.addSystemCommand(&.{ wine orelse "wine", fxc_path.? })
+            else
+                b.addSystemCommand(&.{fxc_path.?});
+            run.addArgs(&.{
+                "/nologo", "/T",                     "cs_5_0", "/E", "main",
+                "/Vn",     b.fmt("g_p{s}", .{name}),
             });
-            fxc.addArg("/Fh");
-            const out = fxc.addOutputFileArg(b.fmt("{s}.h", .{name}));
-            fxc.addFileArg(c.root.path(b, b.fmt(
+            run.addArg("/Fh");
+            const out = run.addOutputFileArg(b.fmt("{s}.h", .{name}));
+            run.addFileArg(c.root.path(b, b.fmt(
                 "Graphics/GraphicsEngineD3D12/shaders/GenerateMips/{s}.hlsl",
                 .{name},
             )));
             _ = wf.addCopyFile(out, b.fmt("GenerateMips/{s}.h", .{name}));
         }
-        return wf.getDirectory();
+        c.generate_mips_dir = wf.getDirectory();
+        return c.generate_mips_dir.?;
     }
 
     fn add(c: *Ctx, s: Spec) *Compile {
@@ -688,6 +708,19 @@ pub fn build(b: *std.Build) !void {
                 .{ "USE_D3D12_LOADER", "1" },
             },
         });
+    }
+
+    if (c.backends.d3d12 and builtin.os.tag == .windows) {
+        const update = b.addUpdateSourceFiles();
+        const compiled = c.compileGenerateMips();
+        for (generate_mips_shaders) |name| {
+            update.addCopyFileToSource(
+                compiled.path(b, b.fmt("GenerateMips/{s}.h", .{name})),
+                b.fmt("zig/generated/GenerateMips/{s}.h", .{name}),
+            );
+        }
+
+        b.step("update-shaders", "Regenerate committed D3D12 GenerateMips headers").dependOn(&update.step);
     }
 
     const tc: Translator = .init(dep_translate_c, .{
