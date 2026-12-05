@@ -109,8 +109,9 @@ const shader_tools_src: []const []const u8 = &.{
     "src/HLSLTokenizer.cpp",
     "src/GLSLUtils.cpp",
     "src/HLSLUtils.cpp",
-    "src/DXCompiler.cpp",
-    "src/DXCompilerLibrary.cpp",
+    "src/DXILUtilsStub.cpp",
+    // "src/DXCompiler.cpp",
+    // "src/DXCompilerLibrary.cpp",
 };
 
 const spirv_cross_core_src: []const []const u8 = &.{

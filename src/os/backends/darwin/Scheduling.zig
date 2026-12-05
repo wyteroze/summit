@@ -2,7 +2,6 @@
 
 const std = @import("std");
 const Os = @import("../../Os.zig");
-const c = @import("c");
 
 const Scheduling = @This();
 proc_init: std.process.Init,
@@ -61,22 +60,22 @@ pub fn getTopology(self: Scheduling, allocator: std.mem.Allocator) !Os.Schedulin
 pub fn setThreadPriority(self: Scheduling, priority: Os.Scheduling.ThreadPriority) void {
     _ = self;
 
-    const qos: c.qos_class_t = switch (priority) {
-        .critical => c.QOS_CLASS_USER_INTERACTIVE,
-        .high => c.QOS_CLASS_USER_INITIATED,
-        .normal => c.QOS_CLASS_DEFAULT,
-        .low => c.QOS_CLASS_UTILITY,
-        .lowest => c.QOS_CLASS_BACKGROUND,
+    const qos: std.c.qos_class_t = switch (priority) {
+        .critical => std.c.QOS_CLASS_USER_INTERACTIVE,
+        .high => std.c.QOS_CLASS_USER_INITIATED,
+        .normal => std.c.QOS_CLASS_DEFAULT,
+        .low => std.c.QOS_CLASS_UTILITY,
+        .lowest => std.c.QOS_CLASS_BACKGROUND,
     };
 
-    _ = c.pthread_set_qos_class_self_np(qos, 0);
+    _ = std.c.pthread_set_qos_class_self_np(qos, 0);
 }
 
 fn sysctlU32(name: [:0]const u8) ?u32 {
     var value: u32 = 0;
     var size: usize = @sizeOf(u32);
 
-    const rc = c.sysctlbyname(name.ptr, &value, &size, null, 0);
+    const rc = std.c.sysctlbyname(name.ptr, &value, &size, null, 0);
     if (rc != 0) return null;
 
     return value;
