@@ -517,6 +517,7 @@ pub fn createPipeline(self: *DiligentBackend, d: desc.PipelineDesc) !types.Pipel
                 .name = d.name,
                 .pipeline_type = .graphics,
                 .resource_layout = .{
+                    .default_variable_type = .dynamic,
                     .variables = vars.ptr,
                     .num_variables = @intCast(vars.len),
                 },
@@ -637,6 +638,7 @@ pub fn createComputePipeline(self: *DiligentBackend, d: desc.ComputePipelineDesc
                 .name = d.name,
                 .pipeline_type = .compute,
                 .resource_layout = .{
+                    .default_variable_type = .dynamic,
                     .variables = vars.ptr,
                     .num_variables = @intCast(vars.len),
                 },

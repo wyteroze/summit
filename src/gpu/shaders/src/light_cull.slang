@@ -57,10 +57,9 @@ void computeMain(
     }
 
     uint depthUint = asuint(depth);
-    if (depth > 0.0) {
-        InterlockedMin(groupMinDepthUint, depthUint);
-        InterlockedMax(groupMaxDepthUint, depthUint);
-    }
+    bool hasDepth = depth > 0.0;
+    InterlockedMin(groupMinDepthUint, hasDepth ? depthUint : 0xFFFFFFFF);
+    InterlockedMax(groupMaxDepthUint, hasDepth ? depthUint : 0);
     GroupMemoryBarrierWithGroupSync();
 
     float minDepth = asfloat(groupMinDepthUint);
@@ -99,28 +98,30 @@ void computeMain(
     float tileFarZ = groupFrustumPlanes[2].w;
 
     uint threadsPerGroup = TILE_SIZE * TILE_SIZE;
-        for (uint i = threadIndexInGroup; i < lightCount; i += threadsPerGroup) {
+
+    [loop]
+    for (uint i = threadIndexInGroup; i < lightCount; i += threadsPerGroup) {
         Light light = lights[i];
 
-        if (light.kind == 1) { // Directional light (they always affect every tile)
-            uint slot;
-            InterlockedAdd(groupLightCount, 1, slot);
-            if (slot < MAX_LIGHTS_PER_TILE) groupLightIndices[slot] = i;
-            continue;
-        }
+        // Directional light (they always affect every tile)
+        bool affects = (light.kind == 1);
 
-        float3 viewPos = mul(view, float4(light.posOrDir, 1.0)).xyz;
-        float radius = light.radius;
+        if (!affects) {
+            float3 viewPos = mul(view, float4(light.posOrDir, 1.0)).xyz;
+            float radius = light.radius;
 
-        bool inside = true;
-        for (uint p = 0; p < 4; p++) {
-            if (dot(groupFrustumPlanes[p].xyz, viewPos) < -radius) {
-                inside = false;
-                break;
+            bool inside = true;
+            for (uint p = 0; p < 4; p++) {
+                inside = inside && (dot(groupFrustumPlanes[p].xyz, viewPos) >= -radius);
             }
+
+            affects = inside
+                && (viewPos.z + radius >= tileFarZ)
+                && (viewPos.z - radius <= tileNearZ);
         }
 
-        if (inside && viewPos.z + radius >= tileFarZ && viewPos.z - radius <= tileNearZ) {
+        [branch]
+        if (affects) {
             uint slot;
             InterlockedAdd(groupLightCount, 1, slot);
             if (slot < MAX_LIGHTS_PER_TILE) groupLightIndices[slot] = i;
@@ -136,6 +137,7 @@ void computeMain(
     GroupMemoryBarrierWithGroupSync();
 
     uint clampedCount = min(groupLightCount, MAX_LIGHTS_PER_TILE);
+    [loop]
     for (uint j = threadIndexInGroup; j < clampedCount; j += threadsPerGroup) {
         uint offset = tileIndex * MAX_LIGHTS_PER_TILE;
         lightIndexList[offset + j] = groupLightIndices[j];

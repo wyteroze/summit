@@ -10,13 +10,14 @@ const PerfCategory = Perf.Category("Gpu.ShaderCompiler");
 const ShaderCompiler = @This();
 
 pub const TargetKind = enum {
-    hlsl,
+    dxbc_5_0, // D3D11
+    dxbc_5_1, // D3D12
     glsl,
     spirv,
 
     fn toSlang(self: TargetKind) slang.CompileTarget {
         return switch (self) {
-            .hlsl => .hlsl,
+            .dxbc_5_0, .dxbc_5_1 => .dxbc,
             .glsl => .glsl,
             .spirv => .spirv,
         };
@@ -24,7 +25,8 @@ pub const TargetKind = enum {
 
     fn profile(self: TargetKind) [:0]const u8 {
         return switch (self) {
-            .hlsl => "sm_5_0",
+            .dxbc_5_0 => "sm_5_0",
+            .dxbc_5_1 => "sm_5_1",
             .glsl => "glsl_450",
             .spirv => "spirv_1_5",
         };

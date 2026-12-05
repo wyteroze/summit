@@ -6,7 +6,7 @@ struct VsParams {
 };
 ConstantBuffer<VsParams> vsParams;
 
-struct VsIn { float3 position : POSITION; float4 color : COLOR; };
+struct VsIn { float3 position : ATTRIB0; float4 color : ATTRIB1; };
 struct VsOut { float4 position : SV_POSITION; float4 color : COLOR; };
 
 [shader("vertex")]
