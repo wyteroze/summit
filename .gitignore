@@ -5,9 +5,9 @@ zig-pkg/
 build/
 install/
 .cache/
-!engine/vendor/ziglua/build/
-engine/vendor/DiligentEngine/build-*
-engine/vendor/DiligentEngine/install-*
+!vendor/ziglua/build/
+vendor/DiligentEngine/build-*
+vendor/DiligentEngine/install-*
 docs/
 mkdocs.yml
 perfdump.json.gz
