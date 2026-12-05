@@ -829,6 +829,7 @@ pub fn createSwapchain(self: *DiligentBackend, d: desc.SwapchainDesc) !types.Swa
             const Engine = EngineOf(b);
             const factory: Engine.Factory = .fromBase(self.factory);
             const swapchain = try factory.createSwapchain(self.device, self.context, .{
+                .color_buffer_format = .bgra8_unorm_srgb,
                 .depth_buffer_format = .unknown,
                 .width = d.size[0],
                 .height = d.size[1],
