@@ -412,8 +412,7 @@ const Ctx = struct {
 
         // If you're not on windows you can't use fxc, so we just use the generated headers.
         // You can override the fxc path with `-Dfxc`, and compile through wine using `-Dwine`.
-        const fxc_path: ?[]const u8 = b.option([]const u8, "fxc", "Path to fxc.exe") orelse
-            if (builtin.os.tag == .windows) "fxc" else null;
+        const fxc_path = b.option([]const u8, "fxc", "Path to fxc.exe");
         const wine = b.option([]const u8, "wine", "Wine binary used to run fxc.exe");
 
         if (fxc_path == null) {
