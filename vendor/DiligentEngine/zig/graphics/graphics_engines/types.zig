@@ -5653,7 +5653,7 @@ pub const ComputePipelineStateCreateInfo = extern struct {
 
 /// Flags indicating how an image is stretched to fit a given monitor's resolution.
 /// **See also:**  [DXGI_MODE_SCALING enumeration on MSDN](https://docs.microsoft.com/en-us/previous-versions/windows/desktop/legacy/bb173066(v=vs.85))
-pub const ScalingMode = enum {
+pub const ScalingMode = enum(c_int) {
     /// Unspecified scaling.
     /// D3D Counterpart: DXGI_MODE_SCALING_UNSPECIFIED.
     unspecified,
@@ -5670,7 +5670,7 @@ pub const ScalingMode = enum {
 
 /// Flags indicating the method the raster uses to create an image on a surface.
 /// **See also:** [DXGI_MODE_SCANLINE_ORDER enumeration on MSDN](https://docs.microsoft.com/en-us/previous-versions/windows/desktop/legacy/bb173067(v=vs.85))
-pub const ScanlineOrder = enum {
+pub const ScanlineOrder = enum(c_int) {
     /// Scanline order is unspecified
     /// D3D Counterpart: DXGI_MODE_SCANLINE_ORDER_UNSPECIFIED.
     unspecified,

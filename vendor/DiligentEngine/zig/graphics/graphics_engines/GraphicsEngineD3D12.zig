@@ -52,7 +52,7 @@ pub const EngineFactoryD3D12 = struct {
             device.raw,
             immediate_context.raw,
             @ptrCast(&swapchain_desc),
-            types.FullScreenModeDesc{},
+            @ptrCast(&types.FullScreenModeDesc{}),
             @ptrCast(&window),
             &swapchain,
         );

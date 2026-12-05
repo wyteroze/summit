@@ -110,7 +110,6 @@ const shader_tools_src: []const []const u8 = &.{
     "src/HLSLTokenizer.cpp",
     "src/GLSLUtils.cpp",
     "src/HLSLUtils.cpp",
-    "src/DXILUtilsStub.cpp",
     // "src/DXCompiler.cpp",
     // "src/DXCompilerLibrary.cpp",
 };
