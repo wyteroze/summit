@@ -110,6 +110,21 @@ const ComputePipeline = struct {
     }
 };
 
+fn findVariable(
+    srb: graphics.ShaderResourceBinding,
+    stages: []const graphics.types.ShaderType,
+    name: [:0]const u8,
+) ?graphics.ShaderResourceVariable {
+    var buf: [128]u8 = undefined;
+    const suffixed = std.mem.printSentinel(&buf, "{s}_0", .{name}, 0) catch null;
+    for (stages) |stage| {
+        if (srb.getVariableByName(stage, name)) |v| return v;
+        if (suffixed) |s| if (srb.getVariableByName(stage, s)) |v| return v;
+    }
+
+    return null;
+}
+
 /// Binds each resource to the first stage in `stages` that has a variable with that name.
 fn bindResources(
     srb: graphics.ShaderResourceBinding,
@@ -117,37 +132,45 @@ fn bindResources(
     resources: []const desc.BoundResource,
 ) !void {
     for (resources) |res| {
-        const vari: graphics.ShaderResourceVariable = for (stages) |stage| {
-            if (srb.getVariableByName(stage, res.name)) |v| break v;
-        } else {
-            std.log.warn("No variable named '{s}'", .{res.name});
-            continue;
-        };
+        var found = false;
+        var buf: [128]u8 = undefined;
+        const suffixed = std.mem.printSentinel(&buf, "{s}_0", .{res.name}, 0) catch null;
 
-        switch (res.handle) {
-            .uniform_buffer => |ub| {
-                const buf: graphics.Buffer = .{ .raw = @ptrCast(@alignCast(ub)) };
-                vari.set(buf.asDeviceObject(), .{});
-            },
-            .storage_buffer => |sb| {
-                const buf: graphics.Buffer = .{ .raw = @ptrCast(@alignCast(sb)) };
-                vari.set(buf.getDefaultView(.shader_resource).asDeviceObject(), .{});
-            },
-            .storage_buffer_rw => |sb| {
-                const buf: graphics.Buffer = .{ .raw = @ptrCast(@alignCast(sb)) };
-                vari.set(buf.getDefaultView(.unordered_access).asDeviceObject(), .{});
-            },
-            .texture => |tx| {
-                const tex: graphics.Texture = .{ .raw = @ptrCast(@alignCast(tx)) };
-                const view = tex.getDefaultView(.shader_resource) orelse
-                    return error.ImageNotShaderResource;
-                vari.set(view.asDeviceObject(), .{});
-            },
-            .sampler => |sm| {
-                const smp: graphics.Sampler = .{ .raw = @ptrCast(@alignCast(sm)) };
-                vari.set(smp.asDeviceObject(), .{});
-            },
+        for (stages) |stage| {
+            const vari = srb.getVariableByName(stage, res.name) orelse
+                (if (suffixed) |s| srb.getVariableByName(stage, s) else null) orelse continue;
+            found = true;
+            try setVariable(vari, res.handle);
         }
+
+        if (!found) std.log.warn("No variable named '{s}'", .{res.name});
+    }
+}
+
+fn setVariable(vari: graphics.ShaderResourceVariable, handle: anytype) !void {
+    switch (handle) {
+        .uniform_buffer => |ub| {
+            const buf: graphics.Buffer = .{ .raw = @ptrCast(@alignCast(ub)) };
+            vari.set(buf.asDeviceObject(), .{});
+        },
+        .storage_buffer => |sb| {
+            const buf: graphics.Buffer = .{ .raw = @ptrCast(@alignCast(sb)) };
+            vari.set(buf.getDefaultView(.shader_resource).asDeviceObject(), .{});
+        },
+        .storage_buffer_rw => |sb| {
+            const buf: graphics.Buffer = .{ .raw = @ptrCast(@alignCast(sb)) };
+            vari.set(buf.getDefaultView(.unordered_access).asDeviceObject(), .{});
+        },
+        .texture => |tx| {
+            const tex: graphics.Texture = .{ .raw = @ptrCast(@alignCast(tx)) };
+            const view = tex.getDefaultView(.shader_resource) orelse
+                return error.ImageNotShaderResource;
+            vari.set(view.asDeviceObject(), .{});
+        },
+        .sampler => |sm| {
+            const smp: graphics.Sampler = .{ .raw = @ptrCast(@alignCast(sm)) };
+            vari.set(smp.asDeviceObject(), .{});
+        },
     }
 }
 
