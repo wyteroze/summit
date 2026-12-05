@@ -66,6 +66,7 @@ const common_src: []const []const u8 = &.{
     "src/SpinLock.cpp",
     "src/ThreadPool.cpp",
     "src/Timer.cpp",
+    "src/XXH128Hasher.cpp",
 };
 
 const accessories_src: []const []const u8 = &.{
@@ -103,8 +104,8 @@ const engine_src: []const []const u8 = &.{
 
 const shader_tools_src: []const []const u8 = &.{
     "src/ShaderToolsCommon.cpp",
-    "src/GLSLParsingTools.cpp",
-    "src/HLSLParsingTools.cpp",
+    // "src/GLSLParsingTools.cpp",
+    // "src/HLSLParsingTools.cpp",
     "src/HLSLTokenizer.cpp",
     "src/GLSLUtils.cpp",
     "src/HLSLUtils.cpp",
@@ -256,6 +257,7 @@ const Ctx = struct {
             "Graphics/GraphicsEngine/include",
             "Graphics/ShaderTools/include",
             "ThirdParty/DirectXShaderCompiler",
+            "ThirdParty/xxhash",
         };
         for (inc) |p| mod.addIncludePath(c.root.path(b, p));
         mod.addIncludePath(c.root.path(b, b.fmt("Platforms/{s}/interface", .{c.platformDir()})));
@@ -391,11 +393,29 @@ pub fn build(b: *std.Build) !void {
         else => unreachable,
     }
 
-    _ = c.add(.{ .name = "Diligent-Common", .dir = "Common", .cpp = common_src, .includes = &.{"Common/include"} });
-    _ = c.add(.{ .name = "Diligent-GraphicsAccessories", .dir = "Graphics/GraphicsAccessories", .cpp = accessories_src });
+    _ = c.add(.{
+        .name = "Diligent-Common",
+        .dir = "Common",
+        .cpp = common_src,
+        .includes = &.{"Common/include"},
+    });
+    _ = c.add(.{
+        .name = "Diligent-GraphicsAccessories",
+        .dir = "Graphics/GraphicsAccessories",
+        .cpp = accessories_src,
+    });
+    _ = c.add(.{
+        .name = "xxhash",
+        .dir = "ThirdParty/xxhash",
+        .c = &.{"xxhash.c"},
+        .includes = &.{"ThirdParty/xxhash"},
+    });
 
-    const commit_define: []const [2][]const u8 = &.{};
-    _ = c.add(.{ .name = "Diligent-GraphicsEngine", .dir = "Graphics/GraphicsEngine", .cpp = engine_src, .defines = commit_define });
+    _ = c.add(.{
+        .name = "Diligent-GraphicsEngine",
+        .dir = "Graphics/GraphicsEngine",
+        .cpp = engine_src,
+    });
 
     // ShaderTools
     {
