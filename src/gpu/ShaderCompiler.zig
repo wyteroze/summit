@@ -24,7 +24,7 @@ pub const TargetKind = enum {
 
     fn profile(self: TargetKind) [:0]const u8 {
         return switch (self) {
-            .hlsl => "sm_6_0",
+            .hlsl => "sm_5_0",
             .glsl => "glsl_450",
             .spirv => "spirv_1_5",
         };
