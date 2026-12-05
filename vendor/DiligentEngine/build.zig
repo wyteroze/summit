@@ -383,6 +383,9 @@ const Ctx = struct {
         mod.addCMacro("METAL_SUPPORTED", "0");
         mod.addCMacro("WEBGPU_SUPPORTED", "0");
 
+        if (c.os() == .windows and c.target.result.abi != .msvc)
+            mod.addIncludePath(b.path("zig/atl"));
+
         if (c.optimize == .debug) {
             mod.addCMacro("DILIGENT_DEVELOPMENT", "1");
             mod.addCMacro("DILIGENT_DEBUG", "1");
@@ -668,7 +671,14 @@ pub fn build(b: *std.Build) !void {
                 "Graphics/GraphicsEngineD3DBase/include",
                 "Graphics/GraphicsEngineD3DBase/interface",
             },
-            .defines = &.{.{ "NOMINMAX", "1" }},
+            .defines = &.{
+                .{ "NOMINMAX", "1" },
+                .{ "_uuidof(x)", "__uuidof(x)" },
+            },
+            .flags = &.{
+                "-fms-extensions",
+                "-Wno-tautological-constant-out-of-range-compare",
+            },
         });
     }
 
@@ -683,7 +693,14 @@ pub fn build(b: *std.Build) !void {
                 "Graphics/GraphicsEngineD3DBase/include",
                 "Graphics/GraphicsEngineD3DBase/interface",
             },
-            .defines = &.{.{ "NOMINMAX", "1" }},
+            .defines = &.{
+                .{ "NOMINMAX", "1" },
+                .{ "_uuidof(x)", "__uuidof(x)" },
+            },
+            .flags = &.{
+                "-fms-extensions",
+                "-Wno-tautological-constant-out-of-range-compare",
+            },
         });
     }
 
@@ -704,7 +721,11 @@ pub fn build(b: *std.Build) !void {
             .extra_includes = &.{compiled_shaders},
             .defines = &.{
                 .{ "NOMINMAX", "1" },
-                .{ "USE_D3D12_LOADER", "1" },
+                .{ "_uuidof(x)", "__uuidof(x)" },
+            },
+            .flags = &.{
+                "-fms-extensions",
+                "-Wno-tautological-constant-out-of-range-compare",
             },
         });
     }
