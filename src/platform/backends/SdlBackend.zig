@@ -28,7 +28,7 @@ pub fn createSurface(_: SdlBackend, d: desc.SurfaceDesc) !types.SurfaceHandle {
     const z = PerfCategory.beginZone(@src(), "Create surface");
     defer PerfCategory.endZone(z);
     const w: sdl3.video.Window = try .init(d.title, @intCast(d.width), @intCast(d.height), .{
-        .metal = true,
+        .metal = builtin.target.os.tag.isDarwin(),
         .high_pixel_density = true,
         .minimized = d.minimized,
         .maximized = d.maximized,
