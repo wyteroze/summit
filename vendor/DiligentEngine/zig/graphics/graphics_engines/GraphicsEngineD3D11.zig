@@ -1,41 +1,79 @@
 // Copyright 2026 wyteroze. Licensed under the Apache-2.0 license.
 
 const c = @import("c");
-const std = @import("std");
 const types = @import("types.zig");
+const graphics = @import("../graphics.zig");
+const primitives = @import("../../primitives/primitives.zig");
+const platforms = @import("../../platforms/platforms.zig");
+const helpers = @import("../../helpers.zig");
 
-/// Direct3D11-specific validation options.
-pub const ValidationFlags = packed struct(u32) {
-    /// Verify that all committed context resources are relevant,
-    /// i.e. they are consistent with the committed resource cache.
-    /// This is very expensive and should only be used for engine debugging.
-    /// This option is enabled in validation level 2 (see DiligentValidationLevel).
-    ///
-    /// This flag only has effect in Debug/Development builds.
-    /// This type of validation is never performed in Release builds.
-    verify_comitted_resource_relevance: bool = false,
+pub const CreateInfo = types.EngineD3D11CreateInfo;
+pub const Factory = EngineFactoryD3D11;
+
+pub const EngineFactoryD3D11 = struct {
+    raw: *c.IEngineFactoryD3D11,
+
+    /// Creates a render device and device contexts for D3D11 backend
+    pub fn createDeviceAndContexts(
+        self: EngineFactoryD3D11,
+        create_info: CreateInfo,
+    ) !struct { graphics.RenderDevice, graphics.DeviceContext } {
+        var device: [*c]c.IRenderDevice = null;
+        var contexts: [1]?*c.IDeviceContext = .{null};
+
+        self.method("CreateDeviceAndContextsD3D11")(
+            self.raw,
+            @ptrCast(&create_info),
+            &device,
+            @ptrCast(&contexts),
+        );
+
+        if (device == null) return error.DeviceCreationFailed;
+        const immediate = contexts[0] orelse return error.ContextsCreationFailed;
+
+        return .{
+            .{ .raw = device.? },
+            .{ .raw = immediate },
+        };
+    }
+
+    /// Creates a swap chain for D3D11-based engine implementation
+    pub fn createSwapchain(
+        self: EngineFactoryD3D11,
+        device: graphics.RenderDevice,
+        immediate_context: graphics.DeviceContext,
+        swapchain_desc: types.SwapchainDesc,
+        window: platforms.NativeWindow,
+    ) !graphics.Swapchain {
+        var swapchain: [*c]c.ISwapChain = null;
+
+        self.method("CreateSwapChainVk")(
+            self.raw,
+            device.raw,
+            immediate_context.raw,
+            @ptrCast(&swapchain_desc),
+            types.FullScreenModeDesc{},
+            @ptrCast(&window),
+            &swapchain,
+        );
+
+        if (swapchain == null) return error.SwapchainCreationFailed;
+
+        return .{ .raw = swapchain.? };
+    }
+
+    pub const method = helpers.methodHelper(@This(), "EngineFactoryD3D11");
+    pub const asBase = helpers.baseHelper(EngineFactoryD3D11, graphics.EngineFactory);
+    pub const fromBase = helpers.baseHelper(graphics.EngineFactory, EngineFactoryD3D11);
 };
 
-/// Attributes specific to D3D11 engine
-pub const CreateInfo = extern struct {
-    base: types.EngineCreateInfo = .{},
-    validation_flags: ValidationFlags = .{},
-
-    pub fn setValidationLevel(self: *CreateInfo, level: types.ValidationLevel) void {
-        self.base.setValidationLevel(level);
-        self.validation_flags = .{};
-
-        if (@backingInt(level) >= @backingInt(types.ValidationLevel.level_2)) {
-            self.validation_flags.verify_comitted_resource_relevance = true;
-        }
+/// If an allocator is passed as the first argument, it will be set as the factory's allocator.
+/// Note that the allocator must stay alive for the lifetime of the factory.
+pub fn loadAndGetFactory(maybe_allocator: ?*primitives.MemoryAllocator.ZigAllocator) !EngineFactoryD3D11 {
+    const f = c.Diligent_LoadAndGetEngineFactoryD3D11() orelse return error.FactoryUnavailable;
+    if (maybe_allocator) |allocator| {
+        (graphics.EngineFactory{ .raw = @ptrCast(f) }).setMemoryAllocator(allocator.memoryAllocator());
     }
 
-    pub fn toC(self: *const CreateInfo) *const c.EngineD3D11CreateInfo {
-        return @ptrCast(self);
-    }
-
-    comptime {
-        if (@sizeOf(CreateInfo) != @sizeOf(c.EngineD3D11CreateInfo)) @compileError("size mismatch");
-        if (@offsetOf(CreateInfo, "validation_flags") != @offsetOf(c.EngineD3D11CreateInfo, "D3D11ValidationFlags")) @compileError("offset mismatch");
-    }
-};
+    return .{ .raw = f };
+}

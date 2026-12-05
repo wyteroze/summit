@@ -6,6 +6,7 @@ const desc = @import("../desc.zig");
 const types = @import("../types.zig");
 const diligent = @import("diligent");
 const graphics = diligent.graphics;
+const engines = graphics.engines;
 const primitives = diligent.primitives;
 const build_opts = @import("build_options");
 
@@ -162,38 +163,73 @@ const Pipeline = struct {
     }
 };
 
-const engine = switch (build_opts.backend) {
-    .vulkan => graphics.engines.GraphicsEngineVulkan,
-    .d3d11 => graphics.engines.GraphicsEngineD3D11,
-    .d3d12 => graphics.engines.GraphicsEngineD3D12,
-    .gl => graphics.engines.GraphicsEngineOpenGL,
+const candidates = .{
+    .{ .name = "d3d12", .decl = "GraphicsEngineD3D12", .enabled = build_opts.backends.d3d12 },
+    .{ .name = "d3d11", .decl = "GraphicsEngineD3D11", .enabled = build_opts.backends.d3d11 },
+    .{ .name = "vulkan", .decl = "GraphicsEngineVulkan", .enabled = build_opts.backends.vulkan },
+    .{ .name = "gl", .decl = "GraphicsEngineOpenGL", .enabled = build_opts.backends.gl },
 };
 
-comptime {
-    if (build_opts.backend == .gl) @compileError("GL backend isn't currently supported. It'll be fixed later.");
+fn tryBackend(
+    comptime Engine: type,
+    zig_alloc: *primitives.MemoryAllocator.ZigAllocator,
+) !struct { graphics.EngineFactory, graphics.RenderDevice, graphics.DeviceContext } {
+    const factory = try Engine.loadAndGetFactory(zig_alloc);
+    const device, const context = try factory.createDeviceAndContexts(.{});
+
+    return .{ factory.asBase(), device, context };
 }
 
+fn isEnabled(comptime b: desc.Backend) bool {
+    return switch (b) {
+        .d3d12 => build_opts.backends.d3d12,
+        .d3d11 => build_opts.backends.d3d11,
+        .vulkan => build_opts.backends.vulkan,
+        .gl => build_opts.backends.gl,
+    };
+}
+
+fn EngineOf(comptime b: desc.Backend) type {
+    return switch (b) {
+        .d3d12 => engines.GraphicsEngineD3D12,
+        .d3d11 => engines.GraphicsEngineD3D11,
+        .vulkan => engines.GraphicsEngineVulkan,
+        .gl => engines.GraphicsEngineOpenGL,
+    };
+}
+
+// I swear I've duplicated this enum like five times now
 const PerfCategory = Perf.Category("Gpu.DiligentBackend");
 const DiligentBackend = @This();
 factory: graphics.EngineFactory,
 device: graphics.RenderDevice,
 context: graphics.DeviceContext,
 alloc: *primitives.MemoryAllocator.ZigAllocator,
+backend: desc.Backend,
 
 pub fn init(allocator: std.mem.Allocator) !DiligentBackend {
     const zig_alloc = try allocator.create(primitives.MemoryAllocator.ZigAllocator);
     errdefer allocator.destroy(zig_alloc);
     zig_alloc.* = .init(allocator);
 
-    var factory = try engine.loadAndGetFactory(zig_alloc);
-    const device, const context = try factory.createDeviceAndContexts(.{});
+    inline for (comptime std.meta.tags(desc.Backend)) |b| {
+        if (comptime isEnabled(b)) {
+            if (tryBackend(EngineOf(b), zig_alloc)) |r| {
+                std.log.info("Using graphics backend '{s}'", .{@tagName(b)});
+                return .{
+                    .factory = r[0],
+                    .device = r[1],
+                    .context = r[2],
+                    .alloc = zig_alloc,
+                    .backend = b,
+                };
+            } else |err| {
+                std.log.warn("Graphics backend '{s}' failed: {s}", .{ @tagName(b), @errorName(err) });
+            }
+        }
+    }
 
-    return .{
-        .factory = factory.asBase(),
-        .device = device,
-        .context = context,
-        .alloc = zig_alloc,
-    };
+    return error.NoGraphicsBackendAvailable;
 }
 
 pub fn deinit(self: *DiligentBackend) void {
@@ -761,14 +797,21 @@ pub fn createSwapchain(self: *DiligentBackend, d: desc.SwapchainDesc) !types.Swa
     const z = PerfCategory.beginZone(@src(), "Create swapchain");
     defer PerfCategory.endZone(z);
 
-    const factory: engine.Factory = .fromBase(self.factory);
-    const swapchain = try factory.createSwapchain(self.device, self.context, .{
-        .depth_buffer_format = .unknown,
-        .width = d.size[0],
-        .height = d.size[1],
-    }, .init(d.surface_handle));
+    switch (self.backend) {
+        inline else => |b| {
+            if (comptime !isEnabled(b)) unreachable;
 
-    return @ptrCast(swapchain.raw);
+            const Engine = EngineOf(b);
+            const factory: Engine.Factory = .fromBase(self.factory);
+            const swapchain = try factory.createSwapchain(self.device, self.context, .{
+                .depth_buffer_format = .unknown,
+                .width = d.size[0],
+                .height = d.size[1],
+            }, .init(d.surface_handle));
+
+            return @ptrCast(swapchain.raw);
+        },
+    }
 }
 
 pub fn resizeSwapchain(self: *DiligentBackend, h: types.SwapchainHandle, size: [2]u32) !void {
@@ -829,11 +872,6 @@ pub fn imageGetDsv(_: *DiligentBackend, h: types.ImageHandle) ?types.DepthTarget
     return @ptrCast(view.raw);
 }
 
-pub fn queryBackend(_: *DiligentBackend) desc.Backend {
-    return switch (build_opts.backend) {
-        .gl => .opengl,
-        .d3d11 => .direct3d11,
-        .d3d12 => .direct3d12,
-        .vulkan => .vulkan,
-    };
+pub fn queryBackend(self: *DiligentBackend) desc.Backend {
+    return self.backend;
 }

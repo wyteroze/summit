@@ -15,13 +15,13 @@
 #include "DiligentCore/Graphics/GraphicsEngine/interface/Texture.h"
 #include "DiligentCore/Graphics/GraphicsEngine/interface/TextureView.h"
 
-#if defined(SUMMIT_D3D11_BACKEND)
+#if defined(D3D11_BACKEND)
 #include "DiligentCore/Graphics/GraphicsEngineD3D11/interface/EngineFactoryD3D11.h"
-#elif defined(SUMMIT_D3D12_BACKEND)
+#elif defined(D3D12_BACKEND)
 #include "DiligentCore/Graphics/GraphicsEngineD3D12/interface/EngineFactoryD3D12.h"
-#elif defined(SUMMIT_OPENGL_BACKEND)
+#elif defined(OPENGL_BACKEND)
 #include "DiligentCore/Graphics/GraphicsEngineOpenGL/interface/EngineFactoryOpenGL.h"
-#elif defined(SUMMIT_VULKAN_BACKEND)
+#elif defined(VULKAN_BACKEND)
 #include "DiligentCore/Graphics/GraphicsEngineVulkan/interface/EngineFactoryVk.h"
 #endif
 

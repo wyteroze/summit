@@ -7,19 +7,19 @@ const LazyPath = std.Build.LazyPath;
 const Compile = std.Build.Step.Compile;
 const Module = std.Build.Module;
 
-pub const Backend = enum {
-    gl,
-    d3d11,
-    d3d12,
-    vulkan,
+pub const Backends = packed struct {
+    gl: bool = false,
+    d3d11: bool = false,
+    d3d12: bool = false,
+    vulkan: bool = true,
 
-    pub fn toCFlag(self: Backend) []const u8 {
-        return switch (self) {
-            .gl => "SUMMIT_OPENGL_BACKEND",
-            .vulkan => "SUMMIT_VULKAN_BACKEND",
-            .d3d11 => "SUMMIT_D3D11_BACKEND",
-            .d3d12 => "SUMMIT_D3D12_BACKEND",
-        };
+    pub fn forOs(os: std.Target.Os.Tag) Backends {
+        return if (os.isDarwin())
+            .{ .vulkan = true }
+        else if (os == .windows)
+            .{ .vulkan = true, .d3d11 = true, .d3d12 = true }
+        else
+            .{ .vulkan = true };
     }
 };
 
@@ -228,7 +228,7 @@ const Ctx = struct {
     b: *std.Build,
     target: std.Build.ResolvedTarget,
     optimize: std.builtin.OptimizeMode,
-    backend: Backend,
+    backends: Backends,
     root: LazyPath,
     libs: std.ArrayList(*Compile) = .empty,
 
@@ -264,7 +264,7 @@ const Ctx = struct {
         mod.addIncludePath(c.root.path(b, b.fmt("Platforms/{s}/interface", .{c.platformDir()})));
         if (c.os() == .macos) mod.addIncludePath(c.root.path(b, "Platforms/Linux/interface"));
 
-        if (c.backend == .vulkan) {
+        if (c.backends.vulkan) {
             mod.addIncludePath(c.root.path(b, "ThirdParty/SPIRV-Cross"));
             mod.addIncludePath(c.root.path(b, "ThirdParty/SPIRV-Headers/include"));
             mod.addCMacro("DILIGENT_SPIRV_CROSS_NAMESPACE", "diligent_spirv_cross");
@@ -280,13 +280,11 @@ const Ctx = struct {
             },
             else => unreachable,
         }
-
-        const be = c.backend;
-        mod.addCMacro("D3D11_SUPPORTED", if (be == .d3d11) "1" else "0");
-        mod.addCMacro("D3D12_SUPPORTED", if (be == .d3d12) "1" else "0");
-        mod.addCMacro("GL_SUPPORTED", if (be == .gl) "1" else "0");
+        mod.addCMacro("D3D11_SUPPORTED", if (c.backends.d3d11) "1" else "0");
+        mod.addCMacro("D3D12_SUPPORTED", if (c.backends.d3d12) "1" else "0");
+        mod.addCMacro("GL_SUPPORTED", if (c.backends.gl) "1" else "0");
         mod.addCMacro("GLES_SUPPORTED", "0");
-        mod.addCMacro("VULKAN_SUPPORTED", if (be == .vulkan) "1" else "0");
+        mod.addCMacro("VULKAN_SUPPORTED", if (c.backends.vulkan) "1" else "0");
         mod.addCMacro("METAL_SUPPORTED", "0");
         mod.addCMacro("WEBGPU_SUPPORTED", "0");
 
@@ -355,17 +353,11 @@ pub fn build(b: *std.Build) !void {
     const optimize = b.standardOptimizeOption(.{});
     const dep_translate_c = b.dependency("translate_c", .{});
 
-    const backend = b.option(Backend, "backend", "Backend to use\n(default: vulkan)") orelse .vulkan;
-
-    if (backend == .d3d11 or backend == .d3d12) {
-        @panic("Direct3D11/12 haven't been ported to the build.zig yet. Use -Dbackend=vulkan in the meantime.");
-    }
-
     var c: Ctx = .{
         .b = b,
         .target = target,
         .optimize = optimize,
-        .backend = backend,
+        .backends = .forOs(target.result.os.tag),
         .root = b.path("src/DiligentCore"),
     };
     const os = c.os();
@@ -437,7 +429,7 @@ pub fn build(b: *std.Build) !void {
             else => unreachable,
         }
         if (os != .windows) try list.append(b.allocator, "../../ThirdParty/DirectXShaderCompiler/dxc/Support/WinAdapter.cpp");
-        if (backend == .vulkan) {
+        if (c.backends.vulkan) {
             try list.append(b.allocator, "src/SPIRVShaderResources.cpp");
             try list.append(b.allocator, "src/SPIRVUtils.cpp");
         }
@@ -454,79 +446,75 @@ pub fn build(b: *std.Build) !void {
     }
 
     // Backend specific
-    switch (backend) {
-        .vulkan => {
-            _ = c.add(.{
-                .name = "spirv-cross-core",
-                .dir = "ThirdParty/SPIRV-Cross",
-                .cpp = spirv_cross_core_src,
-            });
+    if (c.backends.vulkan) {
+        _ = c.add(.{
+            .name = "spirv-cross-core",
+            .dir = "ThirdParty/SPIRV-Cross",
+            .cpp = spirv_cross_core_src,
+        });
 
-            _ = c.add(.{
-                .name = "volk",
-                .dir = "ThirdParty/volk",
-                .c = &.{"volk.c"},
-                .includes = &.{"ThirdParty/Vulkan-Headers/include"},
-                .defines = &.{.{ c.vulkanPlatformDefine(), "1" }},
-            });
+        _ = c.add(.{
+            .name = "volk",
+            .dir = "ThirdParty/volk",
+            .c = &.{"volk.c"},
+            .includes = &.{"ThirdParty/Vulkan-Headers/include"},
+            .defines = &.{.{ c.vulkanPlatformDefine(), "1" }},
+        });
 
-            _ = c.add(.{
-                .name = "Diligent-GraphicsEngineVk",
-                .dir = "Graphics/GraphicsEngineVulkan",
-                .cpp = vulkan_src,
-                .includes = &.{
-                    "Graphics/GraphicsEngineVulkan/include",
-                    "Graphics/GraphicsEngineVulkan/interface",
-                    "Graphics/GraphicsEngineNextGenBase/include",
-                    "ThirdParty/volk",
-                    "ThirdParty/Vulkan-Headers/include",
-                },
-                .defines = &.{
-                    .{ "DILIGENT_USE_VOLK", "1" },
-                    .{ "DILIGENT_NO_GLSLANG", "1" },
-                    .{ "DILIGENT_NO_HLSL", "1" },
-                    .{ c.vulkanPlatformDefine(), "1" },
-                    .{ "NOMINMAX", "1" },
-                },
-            });
-        },
-        .gl => {
-            _ = c.add(.{
-                .name = "glew",
-                .dir = "ThirdParty/glew",
-                .c = &.{"src/glew.c"},
-                .includes = &.{"ThirdParty/glew/include"},
-                .defines = &.{.{ "GLEW_STATIC", "1" }},
-            });
+        _ = c.add(.{
+            .name = "Diligent-GraphicsEngineVk",
+            .dir = "Graphics/GraphicsEngineVulkan",
+            .cpp = vulkan_src,
+            .includes = &.{
+                "Graphics/GraphicsEngineVulkan/include",
+                "Graphics/GraphicsEngineVulkan/interface",
+                "Graphics/GraphicsEngineNextGenBase/include",
+                "ThirdParty/volk",
+                "ThirdParty/Vulkan-Headers/include",
+            },
+            .defines = &.{
+                .{ "DILIGENT_USE_VOLK", "1" },
+                .{ "DILIGENT_NO_GLSLANG", "1" },
+                .{ "DILIGENT_NO_HLSL", "1" },
+                .{ c.vulkanPlatformDefine(), "1" },
+                .{ "NOMINMAX", "1" },
+            },
+        });
+    } else if (c.backends.gl) {
+        _ = c.add(.{
+            .name = "glew",
+            .dir = "ThirdParty/glew",
+            .c = &.{"src/glew.c"},
+            .includes = &.{"ThirdParty/glew/include"},
+            .defines = &.{.{ "GLEW_STATIC", "1" }},
+        });
 
-            var list: std.ArrayList([]const u8) = .empty;
-            try list.appendSlice(b.allocator, gl_src);
-            var objcpp: []const []const u8 = &.{};
-            switch (os) {
-                .windows => try list.append(b.allocator, "src/GLContextWindows.cpp"),
-                .linux => try list.append(b.allocator, "src/GLContextLinux.cpp"),
-                .macos => objcpp = &.{"src/GLContextMacOS.mm"},
-                else => unreachable,
-            }
+        var list: std.ArrayList([]const u8) = .empty;
+        try list.appendSlice(b.allocator, gl_src);
+        var objcpp: []const []const u8 = &.{};
+        switch (os) {
+            .windows => try list.append(b.allocator, "src/GLContextWindows.cpp"),
+            .linux => try list.append(b.allocator, "src/GLContextLinux.cpp"),
+            .macos => objcpp = &.{"src/GLContextMacOS.mm"},
+            else => unreachable,
+        }
 
-            _ = c.add(.{
-                .name = "Diligent-GraphicsEngineOpenGL",
-                .dir = "Graphics/GraphicsEngineOpenGL",
-                .cpp = list.items,
-                .objcpp = objcpp,
-                .includes = &.{
-                    "Graphics/GraphicsEngineOpenGL/include",
-                    "Graphics/GraphicsEngineOpenGL/interface",
-                    "ThirdParty/glew/include",
-                },
-                .defines = &.{
-                    .{ "GLEW_STATIC", "1" },
-                    .{ "DILIGENT_NO_HLSL", "1" },
-                    .{ "GL_SILENCE_DEPRECATION", "1" },
-                },
-            });
-        },
-        else => unreachable,
+        _ = c.add(.{
+            .name = "Diligent-GraphicsEngineOpenGL",
+            .dir = "Graphics/GraphicsEngineOpenGL",
+            .cpp = list.items,
+            .objcpp = objcpp,
+            .includes = &.{
+                "Graphics/GraphicsEngineOpenGL/include",
+                "Graphics/GraphicsEngineOpenGL/interface",
+                "ThirdParty/glew/include",
+            },
+            .defines = &.{
+                .{ "GLEW_STATIC", "1" },
+                .{ "DILIGENT_NO_HLSL", "1" },
+                .{ "GL_SILENCE_DEPRECATION", "1" },
+            },
+        });
     }
 
     const tc: Translator = .init(dep_translate_c, .{
@@ -535,7 +523,10 @@ pub fn build(b: *std.Build) !void {
         .target = target,
         .optimize = optimize,
     });
-    tc.defineCMacro(backend.toCFlag(), null);
+    if (c.backends.gl) tc.defineCMacro("GL_BACKEND", "1");
+    if (c.backends.d3d11) tc.defineCMacro("D3D11_BACKEND", "1");
+    if (c.backends.d3d12) tc.defineCMacro("D3D12_BACKEND", "1");
+    if (c.backends.vulkan) tc.defineCMacro("VULKAN_BACKEND", "1");
     tc.defineCMacro(targetToCFlag(target), "1");
     tc.addIncludePath(b.path("src"));
     tc.mod.link_libcpp = true;
@@ -547,11 +538,11 @@ pub fn build(b: *std.Build) !void {
             tc.mod.linkFramework("AppKit", .{});
             tc.mod.linkFramework("Foundation", .{});
             tc.mod.linkFramework("CoreFoundation", .{});
-            if (backend == .gl) tc.mod.linkFramework("OpenGL", .{});
+            if (c.backends.gl) tc.mod.linkFramework("OpenGL", .{});
         },
         .linux => {
             tc.mod.linkSystemLibrary("dl", .{});
-            if (backend == .gl) {
+            if (c.backends.gl) {
                 tc.mod.linkSystemLibrary("GL", .{});
                 tc.mod.linkSystemLibrary("X11", .{});
             }
@@ -559,7 +550,7 @@ pub fn build(b: *std.Build) !void {
         .windows => {
             tc.mod.linkSystemLibrary("shlwapi", .{});
             tc.mod.linkSystemLibrary("comdlg32", .{});
-            if (backend == .gl) tc.mod.linkSystemLibrary("opengl32", .{});
+            if (c.backends.gl) tc.mod.linkSystemLibrary("opengl32", .{});
         },
         else => unreachable,
     }

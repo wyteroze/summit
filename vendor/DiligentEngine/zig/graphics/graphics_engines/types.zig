@@ -568,6 +568,13 @@ pub const D3D11ValidationFlags = enum(u32) {
 /// Attributes specific to D3D11 engine
 pub const EngineD3D11CreateInfo = extern struct {
     base: EngineCreateInfo = .{},
+
+    /// Direct3D11-specific validation options, see Diligent::D3D11_VALIDATION_FLAGS.
+    validation_flags: D3D11ValidationFlags = .none,
+
+    comptime {
+        helpers.ensureSame(@This(), c.EngineD3D11CreateInfo);
+    }
 };
 
 /// Direct3D12-specific validation flags.
@@ -598,9 +605,13 @@ pub const D3D12ValidationFlags = enum(u32) {
 pub const EngineD3D12CreateInfo = extern struct {
     base: EngineCreateInfo = .{},
 
-    // comptime {
-    //     helpers.ensureSame(@This(), c.EngineD3D12CreateInfo);
-    // }
+    d3d12_dll_name: [*:0]const u8 = "d3d12.dll",
+
+    validation_flags: D3D12ValidationFlags = .break_on_corruption,
+
+    comptime {
+        helpers.ensureSame(@This(), c.EngineD3D12CreateInfo);
+    }
 };
 
 /// Descriptor pool size
@@ -5538,5 +5549,66 @@ pub const ComputePipelineStateCreateInfo = extern struct {
 
     comptime {
         helpers.ensureSame(@This(), c.ComputePipelineStateCreateInfo);
+    }
+};
+
+/// Flags indicating how an image is stretched to fit a given monitor's resolution.
+/// **See also:**  [DXGI_MODE_SCALING enumeration on MSDN](https://docs.microsoft.com/en-us/previous-versions/windows/desktop/legacy/bb173066(v=vs.85))
+pub const ScalingMode = enum {
+    /// Unspecified scaling.
+    /// D3D Counterpart: DXGI_MODE_SCALING_UNSPECIFIED.
+    unspecified,
+
+    /// Specifies no scaling. The image is centered on the display.
+    /// This flag is typically used for a fixed-dot-pitch display (such as an LED display).
+    /// D3D Counterpart: DXGI_MODE_SCALING_CENTERED.
+    centered,
+
+    /// Specifies stretched scaling.
+    /// D3D Counterpart: DXGI_MODE_SCALING_STRETCHED.
+    stretched,
+};
+
+/// Flags indicating the method the raster uses to create an image on a surface.
+/// **See also:** [DXGI_MODE_SCANLINE_ORDER enumeration on MSDN](https://docs.microsoft.com/en-us/previous-versions/windows/desktop/legacy/bb173067(v=vs.85))
+pub const ScanlineOrder = enum {
+    /// Scanline order is unspecified
+    /// D3D Counterpart: DXGI_MODE_SCANLINE_ORDER_UNSPECIFIED.
+    unspecified,
+
+    /// The image is created from the first scanline to the last without skipping any
+    /// D3D Counterpart: DXGI_MODE_SCANLINE_ORDER_PROGRESSIVE.
+    progressive,
+
+    /// The image is created beginning with the upper field
+    /// D3D Counterpart: DXGI_MODE_SCANLINE_ORDER_UPPER_FIELD_FIRST.
+    upper_field_first,
+
+    /// The image is created beginning with the lower field
+    /// D3D Counterpart: DXGI_MODE_SCANLINE_ORDER_LOWER_FIELD_FIRST.
+    lower_field_first,
+};
+
+/// Full screen mode description
+///
+/// **See also:** [DXGI_SWAP_CHAIN_FULLSCREEN_DESC structure on MSDN](https://docs.microsoft.com/en-us/windows/win32/api/dxgi1_2/ns-dxgi1_2-dxgi_swap_chain_fullscreen_desc)
+pub const FullScreenModeDesc = extern struct {
+    /// A Boolean value that specifies whether the swap chain is in fullscreen mode.
+    fullscreen: bool = false,
+
+    /// Refresh rate numerator
+    refresh_rate_numerator: u32 = 0,
+
+    /// Refresh rate denominator
+    refresh_rate_denominator: u32 = 0,
+
+    /// The scanline drawing mode.
+    scaling: ScalingMode = .unspecified,
+
+    /// The scaling mode.
+    scanline_order: ScanlineOrder = .unspecified,
+
+    comptime {
+        helpers.ensureSame(@This(), c.FullScreenModeDesc);
     }
 };

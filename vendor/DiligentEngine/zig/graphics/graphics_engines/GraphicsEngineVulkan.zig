@@ -23,7 +23,7 @@ pub const EngineFactoryVk = struct {
 
         self.method("CreateDeviceAndContextsVk")(
             self.raw,
-            create_info.toC(),
+            @ptrCast(&create_info),
             &device,
             @ptrCast(&contexts),
         );

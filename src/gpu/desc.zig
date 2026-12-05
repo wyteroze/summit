@@ -3,7 +3,7 @@
 const core = @import("../core/core.zig");
 const types = @import("types.zig");
 
-pub const Backend = enum { opengl, direct3d11, direct3d12, vulkan };
+pub const Backend = enum { gl, d3d11, d3d12, vulkan };
 
 pub const ResourceKind = enum { uniform_buffer, storage_buffer, storage_buffer_rw, texture, sampler };
 pub const ResourceVisibility = enum { vertex, fragment, compute, vertex_fragment };

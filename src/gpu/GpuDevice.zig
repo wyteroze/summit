@@ -153,8 +153,8 @@ pub const GpuShader = struct {
                 s.source,
                 s.entrypoint,
                 switch (b.queryBackend()) {
-                    .direct3d11, .direct3d12 => .hlsl,
-                    .opengl => .glsl,
+                    .d3d11, .d3d12 => .hlsl,
+                    .gl => .glsl,
                     .vulkan => .spirv,
                 },
             );

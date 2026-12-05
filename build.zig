@@ -88,8 +88,6 @@ pub fn build(b: *std.Build) !void {
 
     const sdk_path = b.option([]const u8, "sdk", "Path to macOS SDK (looks something like MacOSX26.5.sdk)") orelse std.zig.system.darwin.getSdk(b.allocator, b.graph.io, &target.result);
     const sdk: ?SdkPaths = .resolve(b, sdk_path);
-    // TODO: Allow enabling multiple backends
-    const backend = b.option(diligent_vendor.Backend, "backend", "Backend to use\n(default: vulkan)") orelse .vulkan;
 
     const dep_sdl3 = b.dependency("sdl3", .{ .target = target, .optimize = optimize, .ext_mixer = true });
     const dep_zlua = b.dependency("zlua", .{ .target = target, .optimize = optimize, .lang = .luau });
@@ -150,7 +148,7 @@ pub fn build(b: *std.Build) !void {
 
     // Options exposed to the engine
     const engine_options = b.addOptions();
-    engine_options.addOption(diligent_vendor.Backend, "backend", backend);
+    engine_options.addOption(diligent_vendor.Backends, "backends", .forOs(target.result.os.tag));
 
     const engine_mod = b.addModule("engine", .{
         .root_source_file = b.path("src/root.zig"),
