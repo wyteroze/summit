@@ -300,6 +300,7 @@ const d3d12_src: []const []const u8 = &.{
     "src/TextureD3D12Impl.cpp",
     "src/TextureViewD3D12Impl.cpp",
     "src/TopLevelASD3D12Impl.cpp",
+    "src/D3D12Loader.cpp",
 };
 
 const Spec = struct {
@@ -574,6 +575,8 @@ pub fn build(b: *std.Build) !void {
         if (c.anyD3D()) {
             try list.append(b.allocator, "src/DXCompiler.cpp");
             try list.append(b.allocator, "src/DXCompilerLibrary.cpp");
+            try list.append(b.allocator, "src/DXBCUtils.cpp");
+            try list.append(b.allocator, "../../ThirdParty/GPUOpenShaderUtils/DXBCChecksum.cpp");
         }
 
         _ = c.add(.{
@@ -721,6 +724,7 @@ pub fn build(b: *std.Build) !void {
             .defines = &.{
                 .{ "NOMINMAX", "1" },
                 .{ "_uuidof(x)", "__uuidof(x)" },
+                .{ "USE_D3D12_LOADER", "0" },
             },
             .flags = &.{
                 "-fms-extensions",
@@ -782,6 +786,7 @@ pub fn build(b: *std.Build) !void {
                 tc.mod.linkSystemLibrary("d3dcompiler_47", .{});
             }
             if (c.backends.d3d11) tc.mod.linkSystemLibrary("d3d11", .{});
+            if (c.backends.d3d12) tc.mod.linkSystemLibrary("d3d12", .{});
         },
         else => unreachable,
     }

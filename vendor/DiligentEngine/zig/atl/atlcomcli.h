@@ -115,3 +115,36 @@ public:
 
 using ATL::CComPtr;
 using ATL::CComQIPtr;
+
+#pragma push_macro("__uuidof")
+#undef __uuidof
+namespace atl_compat
+{
+template <class T> struct UuidOf
+{
+    static constexpr const GUID& get() { return __uuidof(T); }
+};
+template <class U> struct UuidOf<ATL::CComPtr<U>>
+{
+    static constexpr const GUID& get() { return __mingw_uuidof<U>(); }
+};
+template <class U> struct UuidOf<ATL::CComQIPtr<U>>
+{
+    static constexpr const GUID& get() { return __mingw_uuidof<U>(); }
+};
+} // namespace atl_compat
+#pragma pop_macro("__uuidof")
+
+template <typename T>
+constexpr const GUID& __mingw_uuidof()
+{
+    return atl_compat::UuidOf<T>::get();
+}
+
+#include <d3d11shader.h>
+
+template <>
+inline const GUID& __mingw_uuidof<ID3D11ShaderReflection>()
+{
+    return IID_ID3D11ShaderReflection;
+}
