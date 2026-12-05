@@ -16,13 +16,16 @@
 #include "DiligentCore/Graphics/GraphicsEngine/interface/TextureView.h"
 
 #if defined(D3D11_BACKEND)
-#include "DiligentCore/Graphics/GraphicsEngineD3D11/interface/EngineFactoryD3D11.h"
-#elif defined(D3D12_BACKEND)
-#include "DiligentCore/Graphics/GraphicsEngineD3D12/interface/EngineFactoryD3D12.h"
-#elif defined(OPENGL_BACKEND)
-#include "DiligentCore/Graphics/GraphicsEngineOpenGL/interface/EngineFactoryOpenGL.h"
-#elif defined(VULKAN_BACKEND)
-#include "DiligentCore/Graphics/GraphicsEngineVulkan/interface/EngineFactoryVk.h"
+#   include "DiligentCore/Graphics/GraphicsEngineD3D11/interface/EngineFactoryD3D11.h"
+#endif
+#if defined(D3D12_BACKEND)
+#    include "DiligentCore/Graphics/GraphicsEngineD3D12/interface/EngineFactoryD3D12.h"
+#endif
+#if defined(OPENGL_BACKEND)
+#   include "DiligentCore/Graphics/GraphicsEngineOpenGL/interface/EngineFactoryOpenGL.h"
+#endif
+#if defined(VULKAN_BACKEND)
+#   include "DiligentCore/Graphics/GraphicsEngineVulkan/interface/EngineFactoryVk.h"
 #endif
 
 #if defined(PLATFORM_MACOS)
