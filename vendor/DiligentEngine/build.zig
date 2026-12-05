@@ -419,13 +419,6 @@ pub fn build(b: *std.Build) !void {
 
     // ShaderTools
     {
-        // TODO: Port the script over to Zig so we don't need python.
-        const gen = b.addSystemCommand(&.{"python3"});
-        gen.addFileArg2(c.root.path(b, "BuildTools/File2Include/script.py"), .{});
-        gen.addFileArg2(c.root.path(b, "Graphics/ShaderTools/include/HLSLDefinitions.fxh"), .{});
-        const hlsl_inc = gen.addOutputFileArg2("HLSLDefinitions_inc.fxh", .{});
-        gen.addArg("--strip-comments");
-
         var list: std.ArrayList([]const u8) = .empty;
         try list.appendSlice(b.allocator, shader_tools_src);
         switch (os) {
@@ -445,7 +438,7 @@ pub fn build(b: *std.Build) !void {
             .dir = "Graphics/ShaderTools",
             .cpp = list.items,
             .includes = &.{"Graphics/GraphicsEngine/include"},
-            .extra_includes = &.{hlsl_inc.dirname()},
+            .extra_includes = &.{b.path("zig/generated")},
             .defines = &.{.{ "DILIGENT_NO_HLSL", "1" }},
             .flags = &.{"-fms-extensions"},
         });
