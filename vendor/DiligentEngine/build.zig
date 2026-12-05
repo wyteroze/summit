@@ -558,6 +558,7 @@ pub fn build(b: *std.Build) !void {
         },
         .windows => {
             tc.mod.linkSystemLibrary("shlwapi", .{});
+            tc.mod.linkSystemLibrary("comdlg32", .{});
             if (backend == .gl) tc.mod.linkSystemLibrary("opengl32", .{});
         },
         else => unreachable,
