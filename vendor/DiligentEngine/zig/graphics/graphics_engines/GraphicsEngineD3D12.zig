@@ -47,7 +47,7 @@ pub const EngineFactoryD3D12 = struct {
     ) !graphics.Swapchain {
         var swapchain: [*c]c.ISwapChain = null;
 
-        self.method("CreateSwapChainVk")(
+        self.method("CreateSwapChainD3D12")(
             self.raw,
             device.raw,
             immediate_context.raw,
