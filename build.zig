@@ -98,7 +98,7 @@ pub fn build(b: *std.Build) !void {
     const dep_freetype = b.dependency("freetype", .{ .target = target, .optimize = optimize });
     const dep_dr_libs = b.dependency("dr_libs", .{});
     const dep_assimp = b.dependency("zig_assimp", .{ .target = target, .optimize = optimize, .formats = "STL,Obj,FBX,glTF,glTF2", .double = false, .zlib = false });
-    const dep_zphysics = b.dependency("zphysics", .{});
+    const dep_zphysics = b.dependency("zphysics", .{ .target = target, .optimize = optimize });
     const dep_zslang = b.dependency("zslang", .{ .target = target, .optimize = .fast });
     const zlib_dep = b.dependency("zlib", .{ .target = target, .optimize = optimize });
 
