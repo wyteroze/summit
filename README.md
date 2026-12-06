@@ -36,7 +36,7 @@ These items aren't guaranteed, and priorities may change down the road.
 ### Next
 - Renderer improvements: more control over lighting and textures, custom render passes
 - Less object-oriented, more data-oriented scripting API
-- Additional platforms: Linux, Windows, iOS, Android, Web
+- Additional platforms: iOS, Android, Web
 
 ### Later
 - Editor (needed to decouple asset processing from the base runtime, unblocking platforms like web/mobile)
