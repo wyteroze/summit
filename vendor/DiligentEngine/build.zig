@@ -353,7 +353,7 @@ const Ctx = struct {
             "Graphics/GraphicsEngine/include",
             "Graphics/ShaderTools/include",
             "ThirdParty/DirectXShaderCompiler",
-            "ThirdParty/xxhash",
+            "ThirdParty/xxHash",
         };
         for (inc) |p| mod.addIncludePath(c.root.path(b, p));
         mod.addIncludePath(c.root.path(b, b.fmt("Platforms/{s}/interface", .{c.platformDir()})));
@@ -545,9 +545,9 @@ pub fn build(b: *std.Build) !void {
     });
     _ = c.add(.{
         .name = "xxhash",
-        .dir = "ThirdParty/xxhash",
+        .dir = "ThirdParty/xxHash",
         .c = &.{"xxhash.c"},
-        .includes = &.{"ThirdParty/xxhash"},
+        .includes = &.{"ThirdParty/xxHash"},
     });
 
     _ = c.add(.{
