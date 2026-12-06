@@ -396,11 +396,15 @@ const Ctx = struct {
         if (c.os() != .windows) mod.addCMacro("__forceinline", "inline");
     }
 
-    fn vulkanPlatformDefine(c: *const Ctx) []const u8 {
+    fn vulkanPlatformDefines(c: *const Ctx) []const [2][]const u8 {
         return switch (c.os()) {
-            .windows => "VK_USE_PLATFORM_WIN32_KHR",
-            .linux => "VK_USE_PLATFORM_XLIB_KHR",
-            .macos => "VK_USE_PLATFORM_METAL_EXT",
+            .windows => &.{.{ "VK_USE_PLATFORM_WIN32_KHR", "1" }},
+            .linux => &.{
+                .{ "VK_USE_PLATFORM_XLIB_KHR", "1" },
+                .{ "VK_USE_PLATFORM_XCB_KHR", "1" },
+                .{ "VK_USE_PLATFORM_WAYLAND_KHR", "1" },
+            },
+            .macos => &.{.{ "VK_USE_PLATFORM_METAL_EXT", "1" }},
             else => unreachable,
         };
     }
@@ -605,7 +609,7 @@ pub fn build(b: *std.Build) !void {
             .dir = "ThirdParty/volk",
             .c = &.{"volk.c"},
             .includes = &.{"ThirdParty/Vulkan-Headers/include"},
-            .defines = &.{.{ c.vulkanPlatformDefine(), "1" }},
+            .defines = c.vulkanPlatformDefines(),
         });
 
         _ = c.add(.{
@@ -619,13 +623,15 @@ pub fn build(b: *std.Build) !void {
                 "ThirdParty/volk",
                 "ThirdParty/Vulkan-Headers/include",
             },
-            .defines = &.{
-                .{ "DILIGENT_USE_VOLK", "1" },
-                .{ "DILIGENT_NO_GLSLANG", "1" },
-                .{ "DILIGENT_NO_HLSL", "1" },
-                .{ c.vulkanPlatformDefine(), "1" },
-                .{ "NOMINMAX", "1" },
-            },
+            .defines = try std.mem.concat(b.allocator, [2][]const u8, &.{
+                &.{
+                    .{ "DILIGENT_USE_VOLK", "1" },
+                    .{ "DILIGENT_NO_GLSLANG", "1" },
+                    .{ "DILIGENT_NO_HLSL", "1" },
+                    .{ "NOMINMAX", "1" },
+                },
+                c.vulkanPlatformDefines(),
+            }),
         });
     }
 
