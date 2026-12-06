@@ -63,10 +63,32 @@ These items aren't guaranteed, and priorities may change down the road.
 >
 > Cross-compilation is supported except for the `macos` target.
 
-1. Install latest stable version of Zig (https://ziglang.org/download/)
+### Prerequisites
+
+- **Apple platforms:** [Vulkan SDK](https://vulkan.lunarg.com/sdk/home) (make sure you have MoltenVK, not KosmicKrisp)
+
+### Building
+
+1. Install latest stable version of [Zig](https://ziglang.org/download/)
 2. Clone and open the repo (`git clone --recurse-submodules https://github.com/wyteroze/summit.git`, then `cd summit`)
-3. Run the build command for your wanted platform/arch, or exclude them to build for your platform: `zig build <arch>-<target>` (e.g `zig build aarch64-macos`, `zig build x86_64-linux`, `zig build`)
+3. Run the build command for your wanted platform/arch, or exclude them to build for your setup: `zig build <arch>-<target>` (e.g `zig build aarch64-macos`, `zig build x86_64-linux`, `zig build`)
 4. Run the executable and provide a path to a folder containing a `Summit.toml` file (example: `./zig-out/bin/summit(.exe) --project=demos/example`)
+
+
+### Use as Zig library
+
+Summit can be used as a Zig module/library due to its architecture. Using it in your build script would look something like this:
+
+```zig
+const dep_summit = b.dependency("summit", .{ .target = target, .optimize = optimize });
+
+// Do what you want with it from here.
+const engine_mod = dep_summit.module("engine");
+const engine_lib = dep_summit.artifact("engine");
+```
+
+The API isn't guaranteed to be stable since, again, this is just a side effect of the engine's architecture. 
+Note that a C API is planned, which should be used for development instead once it exists.
 
 ## Software Licenses
 * **Summit**: [Apache-2.0](https://github.com/wyteroze/summit/blob/main/LICENSE)
