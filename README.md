@@ -55,14 +55,18 @@ These items aren't guaranteed, and priorities may change down the road.
 ## Getting started
 
 > [!NOTE]
-> macOS is only the currently supported OS, and aarch64/x86_64 are the only currently supported architectures.
-> This will change very soon in the future, and it's very easy to add new OS/arch support yourself if you want to contribute.
+> Only the `macos`, `linux`, and `windows` targets, and `x86_64`, `aarch64` architectures are currently supported.
+>
+> Only D3D11, D3D12, and Vulkan are supported. GL and WebGPU support is planned.
+>
+> More platforms will be supported once asset processing is decoupled from the runtime.
+>
+> Cross-compilation is supported except for the `macos` target.
 
 1. Install latest stable version of Zig (https://ziglang.org/download/)
 2. Clone and open the repo (`git clone --recurse-submodules https://github.com/wyteroze/summit.git`, then `cd summit`)
-3. Run the build command with your needed target and backend (example: `zig build -Dbackend=vulkan` and optionally add a target: `-Dtarget=aarch64-macos`)
-4. Run the executable and provide a path to a folder containing a `Summit.toml` file (example: `./zig-out/bin/summit --project=demos/example`)
-5. Done
+3. Run the build command for your wanted platform/arch, or exclude them to build for your platform: `zig build <arch>-<target>` (e.g `zig build aarch64-macos`, `zig build x86_64-linux`, `zig build`)
+4. Run the executable and provide a path to a folder containing a `Summit.toml` file (example: `./zig-out/bin/summit(.exe) --project=demos/example`)
 
 ## Software Licenses
 * **Summit**: [Apache-2.0](https://github.com/wyteroze/summit/blob/main/LICENSE)
