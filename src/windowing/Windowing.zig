@@ -95,7 +95,7 @@ pub fn createWindow(self: *Windowing, options: ?CreateWindowOptions) !Window.Win
     const logical = try self.platform.getSurfaceLogicalSize(surface);
     const scale = try self.platform.getSurfaceScale(surface);
 
-    try self.renderer.createWindow(surface.id, surface.handle, pixel, scale);
+    try self.renderer.createWindow(surface.id, surface, pixel, scale);
 
     const entity = try self.ui.world.spawnEntity();
     try self.ui.world.set(entity, self.ui.component_ids.window, Ui.types.Window, .{ .id = surface.id, .scale = scale });

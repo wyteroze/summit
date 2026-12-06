@@ -6,6 +6,7 @@ const Ecs = @import("../ecs/Ecs.zig");
 const types = @import("types.zig");
 const core = @import("../core/core.zig");
 const Perf = @import("../perf/Perf.zig");
+const Platform = @import("../platform/Platform.zig");
 const RenderGraph = @import("RenderGraph.zig");
 const RenderView = @import("RenderView.zig");
 const Gizmos = @import("Gizmos.zig");
@@ -267,7 +268,7 @@ pub fn resizeView(self: *Renderer, id: u64, size: [2]u32) !void {
 
 // RenderWindow
 
-pub fn createWindow(self: *Renderer, id: u64, handle: *anyopaque, pixel_size: [2]u32, scale: f32) !void {
+pub fn createWindow(self: *Renderer, id: u64, handle: Platform.types.SurfaceHandle, pixel_size: [2]u32, scale: f32) !void {
     const sc = try self.gpu_device.createSwapchain(.{ .surface_handle = handle, .size = pixel_size });
     try self.windows.put(id, .{ .swapchain = sc, .pixel_size = pixel_size, .scale = scale });
 }

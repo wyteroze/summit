@@ -1,6 +1,7 @@
 // Copyright 2026 wyteroze. Licensed under the Apache-2.0 license.
 
 const std = @import("std");
+const builtin = @import("builtin");
 const Perf = @import("../../perf/Perf.zig");
 const desc = @import("../desc.zig");
 const types = @import("../types.zig");
@@ -828,12 +829,28 @@ pub fn createSwapchain(self: *DiligentBackend, d: desc.SwapchainDesc) !types.Swa
 
             const Engine = EngineOf(b);
             const factory: Engine.Factory = .fromBase(self.factory);
+
+            const window: diligent.platforms.NativeWindow = switch (comptime builtin.target.os.tag) {
+                .linux => switch (d.surface_handle.handle) {
+                    .linux => |l| .{
+                        .window_id = l.window_id,
+                        .display = l.display,
+                        .wayland_surface = l.wayland_surface,
+                    },
+                    .generic => return error.InvalidNativeHandle,
+                },
+                else => switch (d.surface_handle.handle) {
+                    .generic => |p| .init(p),
+                    .linux => return error.InvalidNativeHandle,
+                },
+            };
+
             const swapchain = try factory.createSwapchain(self.device, self.context, .{
                 .color_buffer_format = .bgra8_unorm_srgb,
                 .depth_buffer_format = .unknown,
                 .width = d.size[0],
                 .height = d.size[1],
-            }, .init(d.surface_handle));
+            }, window);
 
             return @ptrCast(swapchain.raw);
         },

@@ -51,18 +51,37 @@ pub fn createSurface(_: SdlBackend, d: desc.SurfaceDesc) !types.SurfaceHandle {
     if (d.modal) try w.setModal(true);
 
     const props = try w.getProperties();
-    // zig fmt: off
-    const handle = if (props.android_window) |win| win.value
-        else if (props.ui_kit_window) |win| win.value
-        else if (props.cocoa_window != null) sdl3.c.SDL_Metal_CreateView(w.value)
-        else if (props.vivante_window) |win| win.value
-        else if (props.win32_hwnd) |win| win.value
-        else if (props.wayland_viewport) |win| win.value
-        else if (props.x11_display) |win| win.value
-        else unreachable;
-    // zig fmt: on
 
-    return .{ .id = try w.getId(), .handle = handle.? };
+    const handle: types.NativeWindowHandle = blk: {
+        if (comptime builtin.target.os.tag == .linux) {
+            // wayland
+            if (props.wayland_surface != null and props.wayland_display != null) {
+                break :blk .{ .linux = .{
+                    .display = props.wayland_display.?.value,
+                    .wayland_surface = props.wayland_surface.?.value,
+                } };
+            }
+
+            // x11
+            if (props.x11_display != null and props.x11_window != null) {
+                break :blk .{ .linux = .{
+                    .display = props.x11_display.?.value,
+                    .window_id = @intCast(props.x11_window.?),
+                } };
+            }
+
+            return error.NoSupportedNativeWindow;
+        }
+
+        if (props.android_window) |win| break :blk .{ .generic = win.value.? };
+        if (props.ui_kit_window) |win| break :blk .{ .generic = win.value.? };
+        if (props.cocoa_window != null) break :blk .{ .generic = sdl3.c.SDL_Metal_CreateView(w.value).? };
+        if (props.vivante_window) |win| break :blk .{ .generic = win.value.? };
+        if (props.win32_hwnd) |win| break :blk .{ .generic = win.value.? };
+        return error.NoSupportedNativeWindow;
+    };
+
+    return .{ .id = try w.getId(), .handle = handle };
 }
 
 pub fn getSurfacePixelSize(_: SdlBackend, h: types.SurfaceHandle) ![2]u32 {

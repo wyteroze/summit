@@ -2,6 +2,7 @@
 
 const core = @import("../core/core.zig");
 const types = @import("types.zig");
+const platform_types = @import("../platform/types.zig");
 
 pub const Backend = enum { gl, d3d11, d3d12, vulkan };
 
@@ -131,6 +132,6 @@ pub const ShaderStageDesc = struct {
 pub const ShaderDesc = struct { stages: []const ShaderStageDesc };
 
 pub const SwapchainDesc = struct {
-    surface_handle: *anyopaque,
+    surface_handle: platform_types.SurfaceHandle,
     size: [2]u32,
 };
