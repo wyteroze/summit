@@ -45,9 +45,10 @@ fn addUnique(comptime list: []const type, comptime T: type) []const type {
 fn collectEntries(comptime api: anytype, comptime Reg: type) []const Entry {
     comptime {
         var out: []const Entry = &.{};
+        // Explicitly list these in the switch case so that newly added types won't go to the else branch when they shouldn't
         for (api) |mod| for (mod.impl.recipe.members) |m| switch (m.kind) {
-            .value, .handle, .object, .record, .variant => out = out ++ .{Entry{ .T = m.impl.Type, .member = m }},
-            else => {},
+            .value, .handle, .object, .record, .variant, .vector => out = out ++ .{Entry{ .T = m.impl.Type, .member = m }},
+            .func, .constant, .prop, .module, .globals, .signal => {},
         };
 
         for (out, 0..) |a, i| for (out[i + 1 ..]) |b| {

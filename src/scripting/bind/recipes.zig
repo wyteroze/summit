@@ -53,6 +53,12 @@ pub const VariantRecipe = struct {
     push_shorthand: bool = true,
 };
 
+pub const VectorRecipe = struct {
+    name: ?[:0]const u8 = null,
+    statics: []const types.Member = &.{},
+    methods: []const types.Member = &.{},
+};
+
 pub const ModuleRecipe = struct {
     kind: union(enum) { library, singleton: type } = .library,
     members: []const types.Member = &.{},

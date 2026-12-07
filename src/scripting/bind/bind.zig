@@ -24,5 +24,6 @@ pub const handle = util.handle;
 pub const signal = util.signal;
 pub const record = util.record;
 pub const variant = util.variant;
+pub const vector = util.vector;
 pub const inherit = util.inherit;
 pub const Via = util.Via;

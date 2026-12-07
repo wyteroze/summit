@@ -31,11 +31,15 @@ pub fn Binder(comptime api: anytype) type {
         const Self = @This();
         l: *zlua.Lua,
         host: *Host,
+        // Vector info for compilation
+        vec_lib: ?[*:0]const u8 = null,
+        vec_ctor: ?[*:0]const u8 = null,
+        vec_type: ?[*:0]const u8 = null,
 
         const codecs: []const Codec = blk: {
             var out: []const Codec = &.{};
             for (R.entries) |e| switch (e.member.kind) {
-                .value, .handle, .record => out = out ++ .{codecFor(e)},
+                .value, .handle, .record, .vector => out = out ++ .{codecFor(e)},
                 else => {},
             };
 
@@ -54,9 +58,23 @@ pub fn Binder(comptime api: anytype) type {
             const base = l.getTop();
             defer std.debug.assert(l.getTop() == base);
 
+            comptime var vec_registered: bool = false;
             inline for (R.entries) |e| switch (e.member.kind) {
                 .value => installValueMeta(l, e.T, e.member.impl.recipe),
                 .handle => installHandleMeta(l, e.T, e.member.impl.recipe),
+                .vector => {
+                    if (vec_registered) @compileError("Vector already registered. Luau only allows for one metatable for all vector types");
+                    vec_registered = true;
+
+                    const T = e.T;
+                    const recipe: recipes.VectorRecipe = e.member.impl.recipe;
+                    const name = recipe.name orelse names.shortTypeName(T);
+                    self.vec_lib = name;
+                    self.vec_ctor = "new"; // Assumed, but everything follows this convention anyway.
+                    self.vec_type = name;
+
+                    installVectorMeta(l, T, recipe);
+                },
                 else => {},
             };
 
@@ -150,6 +168,10 @@ pub fn Binder(comptime api: anytype) type {
                             pushTypeTable(l, m);
                             l.setField(-2, m.name);
                         },
+                        .vector => if (m.impl.recipe.statics.len > 0) {
+                            pushTypeTable(l, m);
+                            l.setField(-2, m.name);
+                        },
                         else => {},
                     };
                     l.setReadonly(-1, true);
@@ -180,6 +202,10 @@ pub fn Binder(comptime api: anytype) type {
                         pushTypeTable(l, m);
                         l.setField(-2, m.name);
                     },
+                    .vector => if (m.impl.recipe.statics.len > 0) {
+                        pushTypeTable(l, m);
+                        l.setField(-2, m.name);
+                    },
                     .prop => if (!allow_props)
                         @compileError("props are not allowed here: " ++ m.name),
 
@@ -196,7 +222,7 @@ pub fn Binder(comptime api: anytype) type {
             l.newTable();
             inline for (m.impl.recipe.statics) |s| {
                 switch (s.kind) {
-                    .func => l.pushFunction(W.cFn(s.impl.function, .{}), m.name),
+                    .func => l.pushFunction(W.cFn(s.impl.function, .{}), s.name),
                     .constant => M.push(l, s.impl.val),
                     else => @compileError("statics may only be functions or constants: " ++ s.name),
                 }
@@ -430,6 +456,26 @@ pub fn Binder(comptime api: anytype) type {
             std.log.debug("Registered handle '{s}'", .{name});
         }
 
+        fn installVectorMeta(l: *zlua.Lua, comptime T: type, comptime r: recipes.VectorRecipe) void {
+            const base = l.getTop();
+            defer std.debug.assert(l.getTop() == base);
+
+            // Dummy vector to set its metatable
+            l.pushVector(0, 0, 0);
+
+            l.newTable();
+
+            const name = r.name orelse names.shortTypeName(T);
+            _ = l.pushStringZ(name);
+            l.setField(-2, "__type");
+
+            installIndexing(l, T, r);
+            l.setMetatable(-2);
+            l.pop(1);
+
+            std.log.debug("Registered vector '{s}'", .{name});
+        }
+
         /// Expects the module table at the top of the stack.
         fn installIndexing(l: *zlua.Lua, comptime T: type, comptime r: anytype) void {
             const E = comptime instance.entries(r);
@@ -440,7 +486,7 @@ pub fn Binder(comptime api: anytype) type {
                 l.pushFunction(indexFn(T, E, idx_fb), "indexFn");
                 l.setField(-2, "__index");
             }
-            if (E.len > 0 or new_fb != null) {
+            if ((E.len > 0 or new_fb != null) and @TypeOf(r) != recipes.VectorRecipe) {
                 l.pushFunction(newindexFn(T, E, new_fb), "newindexFn");
                 l.setField(-2, "__newindex");
             }
@@ -473,7 +519,9 @@ pub fn Binder(comptime api: anytype) type {
         }
 
         fn fallbackOf(comptime r: anytype, comptime name: []const u8) Fallback {
-            const op = @field(r.ops, name) orelse return null;
+            const T = @TypeOf(r);
+            const ops = if (@hasField(T, "ops")) r.ops else return null;
+            const op = @field(ops, name) orelse return null;
             return switch (op) {
                 .member => |m| &W.Gen(m.impl.function, .{}).call,
                 .auto => @compileError("ops." ++ name ++ " = .auto is not valid"),

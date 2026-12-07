@@ -77,6 +77,13 @@ pub fn variant(comptime T: type, comptime r: recipes.VariantRecipe) types.Member
     } };
 }
 
+pub fn vector(comptime T: type, comptime r: recipes.VectorRecipe) types.Member {
+    return .{ .name = r.name orelse names.shortTypeName(T), .kind = .vector, .impl = struct {
+        pub const Type = T;
+        pub const recipe = r;
+    } };
+}
+
 pub fn signal(comptime name: [:0]const u8, comptime get: anytype) types.Member {
     return .{ .name = name, .kind = .signal, .impl = struct {
         pub const Signal = signalType(get);

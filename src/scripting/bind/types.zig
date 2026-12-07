@@ -3,7 +3,7 @@
 const std = @import("std");
 
 pub const BindError = error{ BadArg, Engine, Destroyed };
-pub const Kind = enum { func, constant, prop, signal, value, handle, object, record, variant, module, globals };
+pub const Kind = enum { func, constant, prop, signal, value, handle, object, record, variant, vector, module, globals };
 
 /// Piece of documentation with only a name and a description.
 /// Only really used for ValueRecipe field documentation.

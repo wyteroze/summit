@@ -23,6 +23,7 @@ pub fn Marshal(comptime Reg: type) type {
                 .handle => return parseHandle(T, l, idx).*,
                 .record => return parseRecord(T, l, idx),
                 .variant => return parseUnion(T, shorthandOf(T), l, idx),
+                .vector => return parseVector(T, l, idx),
                 .object => @compileError("Objects are taken by pointer"),
                 else => unreachable,
             };
@@ -59,13 +60,17 @@ pub fn Marshal(comptime Reg: type) type {
 
             @setEvalBranchQuota(1_000_000);
 
-            if (comptime Reg.kindOf(T)) |k| switch (k) {
-                .value => return pushValue(l, v),
-                .handle => return pushHandle(l, v),
-                .record => return pushRecord(T, l, v),
-                .variant => return pushUnion(l, v, if (Reg.recipeOf(T).push_shorthand) shorthandOf(T) else null),
-                else => unreachable,
-            };
+            if (comptime Reg.kindOf(T)) |k| {
+                switch (k) {
+                    .value => pushValue(l, v),
+                    .handle => pushHandle(l, v),
+                    .record => pushRecord(l, v),
+                    .variant => pushUnion(l, v, if (Reg.recipeOf(T).push_shorthand) shorthandOf(T) else null),
+                    .vector => pushVector(l, v),
+                    else => unreachable,
+                }
+                return;
+            }
 
             if (comptime signalOf(T)) |Sig| return pushHandle(l, signal.Handle(Sig){ .signal = v });
             switch (@typeInfo(T)) {
@@ -251,7 +256,8 @@ pub fn Marshal(comptime Reg: type) type {
             return out;
         }
 
-        fn pushRecord(comptime T: type, l: *zlua.Lua, v: T) void {
+        fn pushRecord(l: *zlua.Lua, v: anytype) void {
+            const T = @TypeOf(v);
             l.newTable();
 
             const info = @typeInfo(T).@"struct";
@@ -290,6 +296,20 @@ pub fn Marshal(comptime Reg: type) type {
 
             l.getUserdataMetatable(@intCast(tag));
             _ = l.setMetatable(-2);
+        }
+
+        fn parseVector(comptime T: type, l: *zlua.Lua, idx: i32) T {
+            const vec = l.toVector(idx) catch l.typeError(idx, names.shortTypeName(T));
+            return .fromArr(vec);
+        }
+
+        fn pushVector(l: *zlua.Lua, v: anytype) void {
+            const T = @TypeOf(v);
+            if (@hasField(T, "w")) {
+                l.pushVector(v.x, v.y, v.z, v.w);
+            } else {
+                l.pushVector(v.x, v.y, v.z);
+            }
         }
     };
 }

@@ -37,7 +37,11 @@ pub fn init(
 ) !Script {
     // compile and run script
     const bytecode = switch (src_type) {
-        .source => try zlua.compile(state.allocator(), source, .{}),
+        .source => try zlua.compile(state.allocator(), source, .{
+            .vector_lib = binder.vec_lib,
+            .vector_ctor = binder.vec_ctor,
+            .vector_type = binder.vec_type,
+        }),
         .bytecode => source,
     };
     defer if (src_type == .source) state.allocator().free(bytecode);

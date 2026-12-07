@@ -186,8 +186,6 @@ pub const Mat4 = extern struct {
             m[3][0], m[3][1], m[3][2], m[3][3],
         });
     }
-
-    pub const __lua = .val;
 };
 
 const bind = @import("../../scripting/bind/bind.zig");

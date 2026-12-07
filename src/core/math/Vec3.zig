@@ -4,9 +4,9 @@ const std = @import("std");
 
 pub const Vec3 = extern struct {
     pub const Simd3 = @Vector(3, f32);
-    x: f32,
-    y: f32,
-    z: f32,
+    x: f32 = 0,
+    y: f32 = 0,
+    z: f32 = 0,
 
     pub const zero: Vec3 = .{ .x = 0, .y = 0, .z = 0 };
     pub const one: Vec3 = .{ .x = 1, .y = 1, .z = 1 };
@@ -98,11 +98,9 @@ pub const Vec3 = extern struct {
     }
 };
 
-// TODO: Make this use the native Luau `vector` type.
 const bind = @import("../../scripting/bind/bind.zig");
-pub const api = bind.value(Vec3, .{
+pub const api = bind.vector(Vec3, .{
     .name = "Vec3",
-    .fields = &.{ "x", "y", "z" },
     .statics = &.{
         bind.constant("zero", Vec3.zero),
         bind.constant("one", Vec3.one),
@@ -117,13 +115,5 @@ pub const api = bind.value(Vec3, .{
         bind.func("dot", Vec3.dot),
         bind.func("cross", Vec3.cross),
         bind.func("scale", Vec3.scale),
-    },
-    .ops = .{
-        .tostring = .auto,
-        .add = .{ .member = bind.func("add", Vec3.add) },
-        .sub = .{ .member = bind.func("sub", Vec3.sub) },
-        .mul = .{ .member = bind.func("mul", Vec3.mul) },
-        .div = .{ .member = bind.func("div", Vec3.div) },
-        .unm = .{ .member = bind.func("unm", Vec3.negate) },
     },
 });

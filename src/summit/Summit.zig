@@ -245,10 +245,10 @@ pub fn update(self: *Summit) void {
     self.windowing.update();
     self.ui.update();
     self.ui.paint();
-    frame.renderFrame(self) catch |e|
-        std.log.err("Failed to render frame: {t}", .{e});
+    frame.renderFrame(self) catch |e| std.log.err("Failed to render frame: {t}", .{e});
     frame.submitAudio(self);
     self.assets.tick(start);
+    self.runtime.gcCollect();
 }
 
 pub fn setupTestScene(self: *Summit) !void {

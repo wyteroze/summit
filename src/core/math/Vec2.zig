@@ -77,8 +77,6 @@ pub const Vec2 = extern struct {
     ) std.Io.Writer.Error!void {
         try writer.print("Vec2({d:.2}, {d:.2})", .{ self.x, self.y });
     }
-
-    pub const __lua = .val;
 };
 
 const bind = @import("../../scripting/bind/bind.zig");
