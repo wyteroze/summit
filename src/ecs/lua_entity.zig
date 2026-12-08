@@ -33,12 +33,12 @@ pub fn removeComponent(e: Entity, ecs: *Ecs, name: []const u8) !void {
 }
 
 // For reading/writing components. Lua just does `entity.componentName` to access.
-pub fn index(e: Entity, l: *zlua.Lua, codecs: []const Ecs.Codec, name: []const u8, ecs: *Ecs) !lua_components.Pushed {
-    return lua_components.getComponent(e, l, codecs, name, ecs);
+pub fn index(e: Entity, l: *zlua.Lua, name: []const u8, ecs: *Ecs) !lua_components.Pushed {
+    return lua_components.getComponent(e, l, name, ecs);
 }
 
-pub fn newindex(e: Entity, l: *zlua.Lua, codecs: []const Ecs.Codec, name: []const u8, ecs: *Ecs) !void {
-    return lua_components.write(e, l, codecs, name, .upsert, ecs);
+pub fn newindex(e: Entity, l: *zlua.Lua, name: []const u8, ecs: *Ecs) !void {
+    return lua_components.write(e, l, name, .upsert, ecs);
 }
 
 pub const sub_api = bind.handle(Entity, .{

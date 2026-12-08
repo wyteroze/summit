@@ -6,6 +6,7 @@ const Assets = @import("../assets/Assets.zig");
 const core = @import("../core/core.zig");
 const math = @import("../core/math/math.zig");
 const text = @import("text.zig");
+const Ui = @import("Ui.zig");
 
 pub const RenderViewOptions = struct {
     camera: Ecs.Entity,
@@ -273,8 +274,8 @@ pub const Text = struct {
     size: f32 = 13,
 
     // Called by Lua codec
-    pub fn own(self: *Text, host: anytype) !void {
-        if (self.content.len > 0) self.content = try host.ui.world.allocator.dupe(u8, self.content);
+    pub fn own(self: *Text, ui: *Ui) !void {
+        if (self.content.len > 0) self.content = try ui.world.allocator.dupe(u8, self.content);
     }
 
     pub fn deinit(self: *Text, a: std.mem.Allocator) void {

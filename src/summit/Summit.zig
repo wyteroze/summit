@@ -39,7 +39,6 @@ running: bool,
 last_frame: std.Io.Timestamp,
 
 gpu_device: gpu.GpuDevice,
-host: scripting.bind.Host,
 
 // Subsystems
 memory: Memory,
@@ -48,6 +47,7 @@ ui: Ui,
 ecs: Ecs,
 audio: Audio,
 renderer: render.Renderer,
+gizmos: render.Gizmos,
 input: Input,
 scheduler: Scheduler,
 runtime: scripting.Runtime,
@@ -115,6 +115,8 @@ pub fn init(self: *Summit, p_init: std.process.Init) !void {
 
     self.renderer = try .init(try self.getAlloc("Renderer"), &self.gpu_device, try skybox_cubemap.gpuGet(.image));
     errdefer self.renderer.deinit();
+    self.gizmos = .init(try self.getAlloc("Renderer.Gizmos"));
+    errdefer self.gizmos.deinit();
     try self.windowing.init(try self.getAlloc("Windowing"), &self.platform, &self.renderer, &self.ui);
     errdefer self.windowing.deinit();
 
@@ -136,19 +138,7 @@ pub fn init(self: *Summit, p_init: std.process.Init) !void {
     self.packages = .init(try self.getAlloc("Packages"), &self.filesystem);
     errdefer self.packages.deinit();
 
-    self.host = .{
-        .ecs = &self.ecs,
-        .assets = &self.assets,
-        .input = &self.input,
-        .ui = &self.ui,
-        .audio = &self.audio,
-        .windowing = &self.windowing,
-        .gizmos = &self.renderer.gizmos,
-        .filesystem = &self.filesystem,
-        .perf = &self.perf,
-        .packages = &self.packages,
-    };
-    self.runtime = try .init(try self.getAlloc("LuaRuntime"), &self.host);
+    self.runtime = try .init(try self.getAlloc("LuaRuntime"));
     errdefer self.runtime.deinit();
 
     // We don't need the connection, we don't disconnect the event during engine lifetime.
@@ -162,6 +152,7 @@ pub fn deinit(self: *Summit) void {
     self.ecs.deinit();
     self.ui.deinit();
     self.audio.deinit();
+    self.gizmos.deinit();
     self.renderer.deinit();
     self.world_3d.deinit();
     self.input.deinit();

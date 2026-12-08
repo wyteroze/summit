@@ -9,12 +9,12 @@ const recipes = @import("recipes.zig");
 const instance = @import("instance.zig");
 const require = @import("require.zig");
 const InstanceEntry = instance.InstanceEntry;
-const Host = @import("Host.zig");
 const Ecs = @import("../../ecs/Ecs.zig");
 const Codec = Ecs.Codec;
 const registry = @import("registry.zig");
 const Marshal = @import("marshal.zig").Marshal;
-const Wrap = @import("wrap.zig").Wrap;
+const Summit = @import("root").Summit;
+const wrap = @import("wrap.zig");
 
 const Fallback = ?*const fn (*zlua.Lua) i32;
 
@@ -25,18 +25,12 @@ fn isGetter(comptime m: types.Member) bool {
 pub fn Binder(comptime api: anytype) type {
     const R = registry.Registry(api);
     const M = Marshal(R);
-    const W = Wrap(M);
+    const W = wrap.Wrap(M);
 
     return struct {
         const Self = @This();
         l: *zlua.Lua,
-        host: *Host,
-        // Vector info for compilation
-        vec_lib: ?[*:0]const u8 = null,
-        vec_ctor: ?[*:0]const u8 = null,
-        vec_type: ?[*:0]const u8 = null,
-
-        const codecs: []const Codec = blk: {
+        codecs: []const Codec = blk: {
             var out: []const Codec = &.{};
             for (R.entries) |e| switch (e.member.kind) {
                 .value, .handle, .record, .vector => out = out ++ .{codecFor(e)},
@@ -44,13 +38,15 @@ pub fn Binder(comptime api: anytype) type {
             };
 
             break :blk out;
-        };
+        },
 
-        pub fn init(l: *zlua.Lua, host: *Host) Self {
-            host.attach(l);
-            host.codecs = codecs;
+        // Vector info for compilation
+        vec_lib: ?[*:0]const u8 = null,
+        vec_ctor: ?[*:0]const u8 = null,
+        vec_type: ?[*:0]const u8 = null,
 
-            return .{ .l = l, .host = host };
+        pub fn init(l: *zlua.Lua) Self {
+            return .{ .l = l };
         }
 
         pub fn install(self: *Self) void {
@@ -118,8 +114,31 @@ pub fn Binder(comptime api: anytype) type {
                 .read = struct {
                     fn f(l: *zlua.Lua, idx: i32, out: []u8) void {
                         var v = M.parse(T, l, idx);
-                        if (comptime @hasDecl(T, "own"))
-                            v.own(Host.fromState(l)) catch l.raiseErrorStr("out of memory", .{});
+                        if (comptime @hasDecl(T, "own")) {
+                            const F = @TypeOf(T.own);
+                            const info = @typeInfo(F).@"fn";
+                            var args: std.meta.ArgsTuple(F) = undefined;
+                            inline for (info.param_types, 0..) |MaybeP, i| {
+                                const P = MaybeP.?;
+                                if (P == T) {
+                                    args[i] = v;
+                                    continue;
+                                }
+
+                                if (@typeInfo(P) == .pointer and @typeInfo(P).pointer.child == T) {
+                                    args[i] = &v;
+                                    continue;
+                                }
+
+                                switch (comptime wrap.classify(P, null)) {
+                                    .subsystem => args[i] = &@field(Summit.singleton(), wrap.engineSubsystem(P).?),
+                                    .lua_state => args[i] = l,
+                                    else => @compileError("own() can't take this type: " ++ @typeName(P)),
+                                }
+                            }
+
+                            @call(.auto, T.own, args) catch l.raiseErrorStr("out of memory", .{});
+                        }
 
                         @memcpy(out[0..@sizeOf(T)], std.mem.asBytes(&v));
                     }
@@ -134,7 +153,7 @@ pub fn Binder(comptime api: anytype) type {
                 .push_component = if (is_record) struct {
                     fn f(l: *zlua.Lua, entity: Ecs.Entity, id: Ecs.ComponentId, _: []const u8) void {
                         if (H) |Handle| {
-                            M.push(l, Handle.fromComponent(Host.fromState(l), entity));
+                            M.push(l, Handle.fromComponent(entity));
                         } else {
                             M.push(l, Ecs.lua_components.ComponentRef{ .entity = entity, .id = id });
                         }

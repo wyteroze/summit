@@ -78,9 +78,7 @@ pub const RenderScene = struct {
     lights: []const gpu.types.GpuLight,
     clear_color: core.Color = .fromRgbFloat(0, 0, 0, 1.0),
     ambient: core.Color = .fromRgbFloat(0.1, 0.1, 0.1, 1.0),
-    /// Not meant to be filled out by anyone other than Renderer.
     gizmo_tested: []const Gizmos.Vertex = &.{},
-    /// Not meant to be filled out by anyone other than Renderer.
     gizmo_overlay: []const Gizmos.Vertex = &.{},
 };
 

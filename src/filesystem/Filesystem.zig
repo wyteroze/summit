@@ -25,7 +25,7 @@ pub fn deinit(self: *Filesystem) void {
     self.mounts.deinit();
 }
 
-pub fn open(self: *Filesystem, uri: []const u8, mode: File.OpenMode) !File {
+pub fn open(self: *const Filesystem, uri: []const u8, mode: File.OpenMode) !File {
     const mnt, const pth = try self.getMountAndPath(self.allocator, uri);
     defer self.allocator.free(pth);
 
@@ -57,7 +57,7 @@ pub fn mount(
 
 /// Returns the entire file's contents.
 /// You must provide an allocator and free the returned data.
-pub fn read(self: *Filesystem, allocator: std.mem.Allocator, uri: []const u8) ![]const u8 {
+pub fn read(self: *const Filesystem, allocator: std.mem.Allocator, uri: []const u8) ![]const u8 {
     var file = try self.open(uri, .read);
     defer file.close();
 
@@ -76,14 +76,14 @@ pub fn write(self: *Filesystem, uri: []const u8, data: []const u8) !void {
     return;
 }
 
-pub fn stat(self: *Filesystem, uri: []const u8) !File.Stat {
+pub fn stat(self: *const Filesystem, uri: []const u8) !File.Stat {
     const mnt, const pth = try self.getMountAndPath(self.allocator, uri);
     defer self.allocator.free(pth);
 
     return (try mnt.stat(pth)) orelse return error.NotFound;
 }
 
-pub fn exists(self: *Filesystem, uri: []const u8) !bool {
+pub fn exists(self: *const Filesystem, uri: []const u8) !bool {
     return if (self.stat(uri)) |_| // File exists
         true
     else |err| if (err == error.NotFound) // File doesn't exist
@@ -113,7 +113,7 @@ pub fn remove(self: *Filesystem, uri: []const u8) !void {
     try mnt.remove(pth);
 }
 
-fn acquire(self: *Filesystem, scheme: []const u8) !*Mount {
+fn acquire(self: *const Filesystem, scheme: []const u8) !*Mount {
     const m = self.mounts.get(scheme) orelse return error.MountDoesntExist;
     m.acquire();
 
@@ -128,7 +128,7 @@ fn destroyMount(self: *Filesystem, mnt: *Mount) void {
 
 /// From a URI, returns its corresponding mount and the URI's resolved path for the mount.
 /// The returned path belongs to the caller
-fn getMountAndPath(self: *Filesystem, allocator: std.mem.Allocator, uri: []const u8) !struct { *Mount, []const u8 } {
+fn getMountAndPath(self: *const Filesystem, allocator: std.mem.Allocator, uri: []const u8) !struct { *Mount, []const u8 } {
     const parts: Uri = try .parse(uri);
     const mnt = self.acquire(parts.scheme) catch |e| {
         std.log.err("The mount associated with the '{s}://' scheme does not exist. ({t})", .{ parts.scheme, e });

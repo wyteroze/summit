@@ -1,7 +1,6 @@
 // Copyright 2026 wyteroze. Licensed under the Apache-2.0 license.
 
 pub const Binder = @import("Binder.zig").Binder;
-pub const Host = @import("Host.zig");
 pub const types = @import("types.zig");
 pub const registry = @import("registry.zig");
 pub const Marshal = @import("marshal.zig").Marshal;

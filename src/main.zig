@@ -2,7 +2,7 @@
 
 const std = @import("std");
 const engine = @import("engine");
-const Summit = engine.Summit;
+pub const Summit = engine.Summit;
 
 pub fn main(init: std.process.Init) !void {
     engine.core.panic.setupPanic();

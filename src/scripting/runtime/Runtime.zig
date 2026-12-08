@@ -10,6 +10,7 @@ const Input = @import("../../input/Input.zig");
 const Ui = @import("../../ui/Ui.zig");
 const Audio = @import("../../audio/Audio.zig");
 const Perf = @import("../../perf/Perf.zig");
+const Summit = @import("root").Summit;
 pub const Script = @import("Script.zig");
 
 pub const ScriptHandle = struct { id: u64 };
@@ -21,11 +22,11 @@ binder: bind.Binder(bind.api),
 scripts: std.AutoHashMap(u64, Script),
 next_script_id: u64 = 0,
 
-pub fn init(alloc: std.mem.Allocator, host: *bind.Host) !Runtime {
+pub fn init(alloc: std.mem.Allocator) !Runtime {
     const l: *zlua.Lua = try .init(alloc);
     l.openLibs();
 
-    var binder: bind.Binder(bind.api) = .init(l, host);
+    var binder: bind.Binder(bind.api) = .init(l);
     binder.install();
 
     return .{
@@ -49,7 +50,8 @@ pub fn loadScript(self: *Runtime, uri: []const u8) !ScriptHandle {
     const z = PerfCategory.beginZone(@src(), "Load script");
     defer PerfCategory.endZone(z);
 
-    const src = try self.binder.host.filesystem.read(self.allocator(), uri);
+    const filesystem = &Summit.singleton().filesystem;
+    const src = try filesystem.read(self.allocator(), uri);
     defer self.allocator().free(src);
 
     const thread = self.state.newThread();
@@ -121,4 +123,8 @@ pub fn traceback(self: *Runtime) [:0]const u8 {
     defer self.state.pop(1);
 
     return self.state.toString(-1) catch "<failed to get traceback>";
+}
+
+pub fn codecs(self: *const Runtime) []const Ecs.Codec {
+    return self.binder.codecs;
 }

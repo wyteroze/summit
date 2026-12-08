@@ -3,6 +3,7 @@
 const std = @import("std");
 const zlua = @import("zlua");
 const Ecs = @import("Ecs.zig");
+const Summit = @import("root").Summit;
 
 pub const ReadFn = *const fn (l: *zlua.Lua, idx: i32, out: []u8) void;
 pub const PushFn = *const fn (l: *zlua.Lua, bytes: []const u8) void;
@@ -15,8 +16,8 @@ read: ReadFn,
 push: PushFn,
 push_component: ?PushComponentFn = null,
 
-pub fn find(codecs: []const Codec, type_name: []const u8) ?*const Codec {
-    for (codecs) |*c| if (std.mem.eql(u8, c.type_name, type_name)) return c;
-
+pub fn find(type_name: []const u8) ?*const Codec {
+    for (Summit.singleton().runtime.codecs()) |*c|
+        if (std.mem.eql(u8, c.type_name, type_name)) return c;
     return null;
 }

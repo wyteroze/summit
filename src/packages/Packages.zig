@@ -19,7 +19,7 @@ pub fn deinit(self: *Packages) void {
     self.packages.deinit();
 }
 
-pub fn getOwner(self: *Packages, uri: []const u8) ?*Package {
+pub fn getOwner(self: *const Packages, uri: []const u8) ?*Package {
     var best_match: ?*Package = null;
     var iter = self.packages.valueIterator();
     while (iter.next()) |p| {

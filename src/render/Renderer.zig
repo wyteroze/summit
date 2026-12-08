@@ -37,7 +37,6 @@ default_quad: gpu.types.GpuMesh,
 lights_ssbo: gpu.GpuDevice.GpuBuffer,
 render_views: std.AutoHashMap(u64, RenderView),
 windows: std.AutoHashMap(u64, types.RenderWindow),
-gizmos: Gizmos,
 
 pub fn init(allocator: std.mem.Allocator, gpu_device: *gpu.GpuDevice, skybox_cubemap: gpu.GpuDevice.GpuImage) !Renderer {
     var scene_graph: RenderGraph = .init(allocator);
@@ -108,7 +107,6 @@ pub fn init(allocator: std.mem.Allocator, gpu_device: *gpu.GpuDevice, skybox_cub
         .ui_graph = ui_graph,
         .default_sampler = try gpu_device.createSampler(.{}),
         .windows = .init(allocator),
-        .gizmos = .init(allocator),
         .default_image = try gpu_device.createImage(.{
             .name = "Default image",
             .width = 1,
@@ -151,7 +149,6 @@ pub fn deinit(self: *Renderer) void {
     var rv_iter = self.render_views.valueIterator();
     while (rv_iter.next()) |rv| rv.deinit();
 
-    self.gizmos.deinit();
     self.windows.deinit();
     self.render_views.deinit();
     self.lights_ssbo.deinit();
@@ -171,10 +168,7 @@ pub fn render(self: *Renderer, views: []const types.RenderViewRequest, windows: 
         const zn = PerfCategory.beginZone(@src(), "Render RenderView");
         defer PerfCategory.endZone(zn);
 
-        var scene = req.scene;
-        scene.gizmo_tested = self.gizmos.tested.items;
-        scene.gizmo_overlay = self.gizmos.overlay.items;
-
+        const scene = req.scene;
         std.debug.assert(scene.lights.len <= max_lights);
         self.lights_ssbo.update(std.mem.sliceAsBytes(scene.lights)) catch |e| std.log.err("{t}", .{e});
 
@@ -239,8 +233,6 @@ pub fn render(self: *Renderer, views: []const types.RenderViewRequest, windows: 
     for (rendered.items) |w| w.swapchain.present(w.vsync);
     PerfCategory.endZone(zn);
 
-    if (self.gizmos.dropped > 0) std.log.warn("Gizmos: dropped {d} vertices!", .{self.gizmos.dropped});
-    self.gizmos.clear();
     if (!self.frame_allocator.reset(.retain_capacity)) std.log.err("Frame allocator reset failed", .{});
 }
 

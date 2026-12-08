@@ -2,7 +2,7 @@
 
 const std = @import("std");
 const zlua = @import("zlua");
-const Host = @import("Host.zig");
+const Summit = @import("root").Summit;
 const Uri = @import("../../core/Uri.zig");
 const Filesystem = @import("../../filesystem/Filesystem.zig");
 
@@ -33,7 +33,6 @@ pub fn require(l: *zlua.Lua) i32 {
 
 fn doRequire(l: *zlua.Lua, diagnostic: *Diagnostic) !void {
     const path = l.checkString(1);
-    const host: *Host = .fromState(l);
     const cache = zlua.Lua.upvalueIndex(1);
 
     // Handle builtins first
@@ -46,7 +45,7 @@ fn doRequire(l: *zlua.Lua, diagnostic: *Diagnostic) !void {
     defer arena.deinit();
     const allocator = arena.allocator();
 
-    const uri = try resolve(allocator, host, getCallerChunkname(l), path, diagnostic);
+    const uri = try resolve(allocator, getCallerChunkname(l), path, diagnostic);
     const key = try allocator.dupeSentinel(u8, uri, 0);
 
     switch (l.getField(cache, key)) {
@@ -62,14 +61,13 @@ fn doRequire(l: *zlua.Lua, diagnostic: *Diagnostic) !void {
         l.setField(cache, key);
     }
 
-    try loadModule(l, host, allocator, key, diagnostic);
+    try loadModule(l, allocator, key, diagnostic);
     l.pushValue(-1);
     l.setField(cache, key);
 }
 
 fn resolve(
     allocator: std.mem.Allocator,
-    host: *Host,
     caller: ?[]const u8,
     path: [:0]const u8,
     diagnostic: *Diagnostic,
@@ -80,6 +78,7 @@ fn resolve(
     const clr = caller orelse return diagnostic.err("The path '{s}' cannot be resolved unless the caller module is known.", .{path});
     const caller_uri = Uri.parse(clr) catch return diagnostic.err("Caller chunk '{s}' isn't a URI", .{clr});
 
+    const packages = &Summit.singleton().packages;
     const base = if (std.mem.startsWith(u8, path, "./") or std.mem.startsWith(u8, path, "../")) blk: {
         const dir = if (std.mem.findScalarLast(u8, caller_uri.path, '/')) |i| caller_uri.path[0..i] else "";
         const joined = try allocator.print("{s}/{s}", .{ dir, path });
@@ -88,7 +87,7 @@ fn resolve(
             return diagnostic.err("require path '{s}' cannot leave package root", .{path});
         const result = try allocator.print("{s}://{s}", .{ caller_uri.scheme, normalized });
 
-        if (host.packages.getOwner(result) != host.packages.getOwner(clr))
+        if (packages.getOwner(result) != packages.getOwner(clr))
             return diagnostic.err("require path '{s}' cannot leave package root", .{path});
 
         break :blk result;
@@ -97,7 +96,7 @@ fn resolve(
         const alias = path[1 .. slash_pos orelse path.len];
         const final = if (slash_pos) |p| path[p + 1 ..] else "";
 
-        const pkg = host.packages.getOwner(clr) orelse
+        const pkg = packages.getOwner(clr) orelse
             return diagnostic.err("no package owns require path '{s}'", .{clr});
         const root = pkg.getDependency(alias) orelse
             return diagnostic.err("unknown alias '@{s}' (not a builtin module or a dependency of package '{s}')", .{ alias, pkg.id });
@@ -106,7 +105,7 @@ fn resolve(
         break :blk try getCanonicalPath(allocator, joined_path, root, diagnostic);
     } else return diagnostic.err("error requiring '{s}': require paths must start with './', '../' or '@'", .{path});
 
-    return findFile(allocator, host, base, diagnostic);
+    return findFile(allocator, base, diagnostic);
 }
 
 fn getCanonicalPath(allocator: std.mem.Allocator, uri: []const u8, root: []const u8, diagnostic: *Diagnostic) ![]const u8 {
@@ -124,17 +123,20 @@ fn getCanonicalPath(allocator: std.mem.Allocator, uri: []const u8, root: []const
     return result;
 }
 
-fn findFile(allocator: std.mem.Allocator, host: *Host, base: []const u8, diagnostic: *Diagnostic) ![]const u8 {
+fn findFile(allocator: std.mem.Allocator, base: []const u8, diagnostic: *Diagnostic) ![]const u8 {
+    const filesystem = &Summit.singleton().filesystem;
+
     inline for (.{ ".luau", "/init.luau" }) |suffix| {
         const p = try allocator.print("{s}" ++ suffix, .{base});
-        if (host.filesystem.exists(p) catch false) return p;
+        if (filesystem.exists(p) catch false) return p;
     }
 
     return diagnostic.err("module '{s}' not found (checked for {s}.luau and {s}/init.luau)", .{ base, base, base });
 }
 
-fn loadModule(l: *zlua.Lua, host: *Host, allocator: std.mem.Allocator, uri: [:0]const u8, diagnostic: *Diagnostic) !void {
-    const src = host.filesystem.read(allocator, uri) catch |e|
+fn loadModule(l: *zlua.Lua, allocator: std.mem.Allocator, uri: [:0]const u8, diagnostic: *Diagnostic) !void {
+    const filesystem = &Summit.singleton().filesystem;
+    const src = filesystem.read(allocator, uri) catch |e|
         return diagnostic.err("failed to load module '{s}': {t}", .{ uri, e });
 
     const bytecode = try zlua.compile(allocator, src, .{});

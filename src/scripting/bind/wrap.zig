@@ -2,16 +2,21 @@
 
 const std = @import("std");
 const zlua = @import("zlua");
-const Host = @import("Host.zig");
-const Perf = @import("../../perf/Perf.zig");
+const Summit = @import("root").Summit;
 
-const PerfCategory = Perf.Category("scripting.bind.wrap");
-pub const ParamKind = enum { host, lua_state, via_self, lua, allocator };
+pub const ParamKind = enum {
+    /// Engine subsystem like `audio` or `ui`
+    subsystem,
+    lua_state,
+    via_self,
+    lua,
+    allocator,
+};
 
 pub fn classify(comptime P: type, comptime via: ?type) ParamKind {
-    if (hostField(P) != null) return .host;
     if (P == *zlua.Lua) return .lua_state;
     if (P == std.mem.Allocator) return .allocator;
+    if (engineSubsystem(P) != null) return .subsystem;
     if (via != null and P == via.?.To) return .via_self;
     return .lua;
 }
@@ -28,7 +33,7 @@ pub fn signature(comptime F: type, comptime via: ?type) Signature {
         var inj: []const []const u8 = &.{};
         var raw = false;
         for (@typeInfo(F).@"fn".param_types) |P| switch (classify(P.?, via)) {
-            .host => inj = inj ++ .{hostField(P.?).?},
+            .subsystem => inj = inj ++ .{engineSubsystem(P.?).?},
             .lua_state => raw = true,
             .via_self => lua = lua ++ .{via.?.From},
             .lua => lua = lua ++ .{P.?},
@@ -52,8 +57,6 @@ pub fn Wrap(comptime Mar: type) type {
             const info = @typeInfo(F).@"fn";
             return struct {
                 pub fn call(l: *zlua.Lua) i32 {
-                    const z = PerfCategory.beginZone(@src(), "Lua engine invocation");
-                    defer PerfCategory.endZone(z);
                     // create the allocator here because of Scary Longjmp
                     var allocator: std.heap.ArenaAllocator = .init(l.allocator());
                     defer allocator.deinit();
@@ -68,7 +71,7 @@ pub fn Wrap(comptime Mar: type) type {
 
                     inline for (info.param_types, 0..) |P, i| {
                         switch (comptime classify(P.?, o.via)) {
-                            .host => args[i] = @field(Host.fromState(l), hostField(P.?).?),
+                            .subsystem => args[i] = &@field(Summit.singleton(), engineSubsystem(P.?).?),
                             .lua_state => args[i] = l,
                             .via_self => {
                                 const outer = Mar.parse(o.via.?.From, l, next);
@@ -123,8 +126,15 @@ pub fn Wrap(comptime Mar: type) type {
     };
 }
 
-fn hostField(comptime P: type) ?[]const u8 {
-    const info = @typeInfo(Host).@"struct";
-    inline for (info.field_types, 0..) |f, i| if (f == P) return info.field_names[i];
+pub fn engineSubsystem(comptime P: type) ?[]const u8 {
+    const info = @typeInfo(Summit).@"struct";
+    const param_info = switch (@typeInfo(P)) {
+        .pointer => |p| p,
+        else => return null,
+    };
+
+    inline for (info.field_types, 0..) |f, i| {
+        if (f == param_info.child) return info.field_names[i];
+    }
     return null;
 }

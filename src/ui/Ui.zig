@@ -260,7 +260,7 @@ pub fn createElement(self: *Ui, windowing: *Windowing, options: ?CreateElementOp
 
     if (opts.layout) |l| try self.world.set(entity, self.component_ids.layout, types.Layout, l);
     if (opts.text) |*t| {
-        try @constCast(t).own(.{ .ui = self });
+        try @constCast(t).own(self);
         try self.world.set(entity, self.component_ids.text, types.Text, t.*);
     }
     if (opts.image) |i| try self.world.set(entity, self.component_ids.image, types.Image, i);

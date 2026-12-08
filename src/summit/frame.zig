@@ -34,6 +34,7 @@ pub fn renderFrame(summit: *Summit) !void {
     const world_3d = &summit.world_3d;
     const ui = &summit.ui;
     const renderer = &summit.renderer;
+    const gizmos = &summit.gizmos;
     const allocator = renderer.frame_allocator.allocator();
 
     const defaults: World3D.collect.Defaults = .{
@@ -49,7 +50,7 @@ pub fn renderFrame(summit: *Summit) !void {
     {
         const zn = PerfCategory.beginZone(@src(), "Collect RenderViews");
         defer PerfCategory.endZone(zn);
-        try collectRenderViews(world_3d, ui, renderer, allocator, .{
+        try collectRenderViews(world_3d, gizmos, ui, renderer, allocator, .{
             .lights = lights,
             .objects = objects,
         }, &window_lists, &requests);
@@ -67,6 +68,8 @@ pub fn renderFrame(summit: *Summit) !void {
     }
 
     try renderer.render(requests.items, window_requests.items);
+    if (gizmos.dropped > 0) std.log.warn("Gizmos: dropped {d} vertices!", .{gizmos.dropped});
+    gizmos.clear();
 }
 
 fn collectWindows(ui: *Ui, allocator: std.mem.Allocator) !WindowLists {
@@ -84,6 +87,7 @@ fn collectWindows(ui: *Ui, allocator: std.mem.Allocator) !WindowLists {
 
 fn collectRenderViews(
     world_3d: *World3D,
+    gizmos: *render.Gizmos,
     ui: *Ui,
     renderer: *render.Renderer,
     allocator: std.mem.Allocator,
@@ -134,6 +138,8 @@ fn collectRenderViews(
                 .lights = shared.lights,
                 .objects = shared.objects,
                 .ui_items = &.{},
+                .gizmo_overlay = gizmos.overlay.items,
+                .gizmo_tested = gizmos.tested.items,
             },
             .render_view_id = entity.toU64(),
         });

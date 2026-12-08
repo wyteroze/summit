@@ -15,7 +15,7 @@ pub fn freeLuaValue(_: std.mem.Allocator, bytes: []u8) void {
     v.l.unref(v.ref);
 }
 
-pub fn write(e: Ecs.Entity, l: *zlua.Lua, codecs: []const Ecs.Codec, name: []const u8, comptime mode: Ecs.World.WriteMode, ecs: *Ecs) !void {
+pub fn write(e: Ecs.Entity, l: *zlua.Lua, name: []const u8, comptime mode: Ecs.World.WriteMode, ecs: *Ecs) !void {
     const world = try ecs.getWorld(e.world_id);
     if (!world.isEntityAlive(e)) return error.InvalidEntity;
     const id = world.componentId(name) orelse return error.UnknownComponent;
@@ -34,22 +34,22 @@ pub fn write(e: Ecs.Entity, l: *zlua.Lua, codecs: []const Ecs.Codec, name: []con
         const v: LuaValue = .{ .l = l.mainThread(), .ref = ref };
         @memcpy(bytes, std.mem.asBytes(&v));
     } else {
-        const c = Ecs.Codec.find(codecs, info.type_name) orelse return error.ComponentNotExposedToLua;
+        const c = Ecs.Codec.find(info.type_name) orelse return error.ComponentNotExposedToLua;
         c.read(l, 3, bytes);
     }
 
     try world.writeRawUnchecked(e, id, bytes, mode);
 }
 
-pub fn addComponent(e: Ecs.Entity, l: *zlua.Lua, codecs: []const Ecs.Codec, name: []const u8, ecs: *Ecs) !void {
-    return write(e, l, codecs, name, .add, ecs);
+pub fn addComponent(e: Ecs.Entity, l: *zlua.Lua, name: []const u8, ecs: *Ecs) !void {
+    return write(e, l, name, .add, ecs);
 }
 
-pub fn setComponent(e: Ecs.Entity, l: *zlua.Lua, codecs: []const Ecs.Codec, name: []const u8, ecs: *Ecs) !void {
-    return write(e, l, codecs, name, .upsert, ecs);
+pub fn setComponent(e: Ecs.Entity, l: *zlua.Lua, name: []const u8, ecs: *Ecs) !void {
+    return write(e, l, name, .upsert, ecs);
 }
 
-pub fn getComponent(e: Ecs.Entity, l: *zlua.Lua, codecs: []const Ecs.Codec, name: []const u8, ecs: *Ecs) !Pushed {
+pub fn getComponent(e: Ecs.Entity, l: *zlua.Lua, name: []const u8, ecs: *Ecs) !Pushed {
     const world = try ecs.getWorld(e.world_id);
     const id = world.components.id(name) orelse return error.UnknownComponent;
     const info = world.components.info(id);
@@ -66,7 +66,7 @@ pub fn getComponent(e: Ecs.Entity, l: *zlua.Lua, codecs: []const Ecs.Codec, name
         return .{ .n = 1 };
     }
 
-    const c = Ecs.Codec.find(codecs, info.type_name) orelse return error.ComponentNotExposedToLua;
+    const c = Ecs.Codec.find(info.type_name) orelse return error.ComponentNotExposedToLua;
     if (c.push_component) |pc| {
         pc(l, e, id, bytes);
         return .{ .n = 1 };
@@ -82,18 +82,18 @@ pub const ComponentRef = struct {
 
     const Resolved = struct { world: *Ecs.World, codec: *const Ecs.Codec, bytes: []u8 };
 
-    fn resolve(self: ComponentRef, ecs: *Ecs, codecs: []const Ecs.Codec) !Resolved {
+    fn resolve(self: ComponentRef, ecs: *Ecs) !Resolved {
         const w = try ecs.getWorld(self.entity.world_id);
         const bytes = try w.getComponentRaw(self.entity, self.id) orelse return error.ComponentMissing;
 
         const info = w.components.info(self.id);
-        const c = Ecs.Codec.find(codecs, info.type_name) orelse return error.ComponentNotExposedToLua;
+        const c = Ecs.Codec.find(info.type_name) orelse return error.ComponentNotExposedToLua;
 
         return .{ .world = w, .codec = c, .bytes = bytes };
     }
 
-    pub fn index(self: ComponentRef, l: *zlua.Lua, codecs: []const Ecs.Codec, key: []const u8, ecs: *Ecs) !Pushed {
-        const r = try self.resolve(ecs, codecs);
+    pub fn index(self: ComponentRef, l: *zlua.Lua, key: []const u8, ecs: *Ecs) !Pushed {
+        const r = try self.resolve(ecs);
         r.codec.push(l, r.bytes);
         _ = l.pushString(key);
         _ = l.getTable(-2);
@@ -101,8 +101,8 @@ pub const ComponentRef = struct {
         return .{ .n = 1 };
     }
 
-    pub fn newindex(self: ComponentRef, l: *zlua.Lua, codecs: []const Ecs.Codec, key: []const u8, ecs: *Ecs) !void {
-        const r = try self.resolve(ecs, codecs);
+    pub fn newindex(self: ComponentRef, l: *zlua.Lua, key: []const u8, ecs: *Ecs) !void {
+        const r = try self.resolve(ecs);
 
         r.codec.push(l, r.bytes);
         _ = l.pushString(key);
@@ -117,8 +117,8 @@ pub const ComponentRef = struct {
         try r.world.writeRaw(self.entity, self.id, out, .set);
     }
 
-    pub fn tostring(self: ComponentRef, l: *zlua.Lua, codecs: []const Ecs.Codec, ecs: *Ecs) !Pushed {
-        const r = try self.resolve(ecs, codecs);
+    pub fn tostring(self: ComponentRef, l: *zlua.Lua, ecs: *Ecs) !Pushed {
+        const r = try self.resolve(ecs);
         r.codec.push(l, r.bytes);
         _ = l.toStringEx(-1);
         l.remove(-2);
