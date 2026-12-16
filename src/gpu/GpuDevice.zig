@@ -1,8 +1,7 @@
 // Copyright 2026 wyteroze. Licensed under the Apache-2.0 license.
 
 const std = @import("std");
-const ShaderCompiler = @import("ShaderCompiler.zig");
-const shader_registry = @import("shaders/registry.zig");
+const SpirvCrossCompiler = @import("SpirvCrossCompiler.zig");
 const types = @import("types.zig");
 const desc = @import("desc.zig");
 const Backend = @import("backend.zig").Backend;
@@ -77,6 +76,10 @@ pub const GpuImage = struct {
     pub fn depthTarget(self: GpuImage) ?types.DepthTargetHandle {
         return self.backend.imageGetDsv(self.handle);
     }
+
+    pub fn setSampler(self: GpuImage, sampler: GpuSampler) void {
+        self.backend.setSampler(self.handle, sampler.handle);
+    }
 };
 
 pub const GpuPipeline = struct {
@@ -134,38 +137,38 @@ pub const GpuComputePipeline = struct {
 };
 
 // TODO: When we have the editor and an actual build process for games,
-// compile shaders beforehand instead of at runtime. The slang compiler is heavy
-// (uses about 130mb) and creating it is slow, so we can't just create every time we need it.
+// compile shaders beforehand instead of at runtime.
 pub const GpuShader = struct {
     backend: *Backend,
     handle: types.ShaderHandle,
 
-    pub fn init(b: *Backend, compiler: *ShaderCompiler, d: desc.ShaderDesc) !GpuShader {
-        var compiled_stages: [8]desc.ShaderStageDesc = undefined;
-        var results: [8]ShaderCompiler.CompileResult = undefined;
-        var count: usize = 0;
-        defer for (results[0..count]) |*r| r.deinit();
-
+    pub fn init(b: *Backend, alloc: std.mem.Allocator, compiler: *SpirvCrossCompiler, d: desc.ShaderDesc) !GpuShader {
         if (d.stages.len > 8) return error.TooManyStages;
+
+        var compiled_stages: [8]desc.ShaderStageDesc = undefined;
+        var arena: std.heap.ArenaAllocator = .init(alloc);
+        const allocator = arena.allocator();
+        defer arena.deinit();
+
         for (d.stages, 0..) |s, i| {
-            results[i] = try compiler.compileStage(
-                "shader",
+            const result = try compiler.compileStage(
+                allocator,
                 s.source,
                 s.entrypoint,
                 switch (b.queryBackend()) {
-                    .d3d11 => .dxbc_5_0,
-                    .d3d12 => .dxbc_5_1,
+                    .d3d11 => .hlsl_5_0,
+                    .d3d12 => .hlsl_5_1,
                     .gl => .glsl,
                     .vulkan => .spirv,
                 },
             );
+
             compiled_stages[i] = .{
                 .name = s.name,
                 .stage = s.stage,
-                .source = @ptrCast(results[i].code),
+                .source = result.code,
                 .entrypoint = s.entrypoint,
             };
-            count += 1;
         }
 
         const handle = try b.createShader(.{ .stages = compiled_stages[0..d.stages.len] });
@@ -206,7 +209,7 @@ pub const GpuSwapchain = struct {
 const GpuDevice = @This();
 allocator: std.mem.Allocator,
 backend: *Backend,
-compiler: ?*ShaderCompiler = null,
+compiler: ?*SpirvCrossCompiler = null,
 
 pub fn init(allocator: std.mem.Allocator, b: *Backend) !GpuDevice {
     return .{ .allocator = allocator, .backend = b };
@@ -238,7 +241,7 @@ pub fn createComputePipeline(self: GpuDevice, d: desc.ComputePipelineDesc) !GpuC
 }
 
 pub fn createShader(self: *GpuDevice, d: desc.ShaderDesc) !GpuShader {
-    return .init(self.backend, try self.getCompiler(), d);
+    return .init(self.backend, self.allocator, try self.getCompiler(), d);
 }
 
 pub fn createSwapchain(self: GpuDevice, d: desc.SwapchainDesc) !GpuSwapchain {
@@ -265,10 +268,10 @@ pub fn present(self: GpuDevice) void {
     self.backend.present();
 }
 
-pub fn getCompiler(self: *GpuDevice) !*ShaderCompiler {
+pub fn getCompiler(self: *GpuDevice) !*SpirvCrossCompiler {
     if (self.compiler) |c| return c;
 
-    const c = try self.allocator.create(ShaderCompiler);
+    const c = try self.allocator.create(SpirvCrossCompiler);
     errdefer self.allocator.destroy(c);
     c.* = try .init();
 
@@ -277,8 +280,9 @@ pub fn getCompiler(self: *GpuDevice) !*ShaderCompiler {
 }
 
 pub fn releaseCompiler(self: *GpuDevice) void {
-    const c = self.compiler orelse return;
-    c.deinit();
-    self.allocator.destroy(c);
-    self.compiler = null;
+    if (self.compiler) |c| {
+        c.deinit();
+        self.allocator.destroy(c);
+        self.compiler = null;
+    }
 }

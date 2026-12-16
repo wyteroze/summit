@@ -21,6 +21,24 @@ pub fn getTexture(self: TextureView) graphics.Texture {
     return .{ .raw = b };
 }
 
+/// Sets the texture sampler to use for filtering operations
+/// when accessing a texture from shaders. Only
+/// shader resource views can be assigned a sampler.
+/// The view will keep strong reference to the sampler.
+pub fn setSampler(self: TextureView, sampler: graphics.Sampler) void {
+    self.method("SetSampler")(self.raw, sampler.raw);
+}
+
+/// Returns the pointer to the sampler object set by the ITextureView::SetSampler().
+/// The method does **NOT** increment the reference counter of the returned object,
+/// so Release() **must not** be called.
+pub fn getSampler(self: *TextureView) !graphics.Sampler {
+    const s = self.method("GetSampler")(self.raw);
+    if (s == null) return error.GetSamplerFailed;
+
+    return .{ .raw = s.? };
+}
+
 pub const method = helpers.methodHelper(@This(), "TextureView");
 pub const addRef = helpers.objectMethods(@This()).addRef;
 pub const release = helpers.objectMethods(@This()).release;

@@ -539,12 +539,23 @@ pub fn Binder(comptime api: anytype) type {
 
         fn fallbackOf(comptime r: anytype, comptime name: []const u8) Fallback {
             const T = @TypeOf(r);
-            const ops = if (@hasField(T, "ops")) r.ops else return null;
-            const op = @field(ops, name) orelse return null;
-            return switch (op) {
-                .member => |m| &W.Gen(m.impl.function, .{}).call,
-                .auto => @compileError("ops." ++ name ++ " = .auto is not valid"),
+
+            if (@hasField(T, "ops")) {
+                if (@field(r.ops, name)) |op| return switch (op) {
+                    .member => |m| &W.Gen(m.impl.function, .{}).call,
+                    .auto => @compileError("ops." ++ name ++ " = .auto is not valid"),
+                };
+            }
+
+            if (@hasField(T, "inherit")) if (r.inherit) |inh| {
+                const ir = inh.recipe;
+                if (@hasField(@TypeOf(ir), "ops")) if (@field(ir.ops, name)) |op| return switch (op) {
+                    .member => |m| &W.Gen(m.impl.function, .{ .via = inh.via }).call,
+                    .auto => @compileError("ops." ++ name ++ " = .auto is not valid"),
+                };
             };
+
+            return null;
         }
     };
 }

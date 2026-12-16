@@ -8,6 +8,7 @@ const pass = @import("pass.zig");
 const core = @import("../../core/core.zig");
 const Perf = @import("../../perf/Perf.zig");
 const math = core.math;
+const skybox_shader = @import("../../shaders/skybox.zig");
 
 const PerfCategory = Perf.Category("Renderer.SkyboxPass");
 const SkyboxPass = @This();
@@ -22,21 +23,17 @@ pub fn init(device: *gpu.GpuDevice, shader: gpu.GpuDevice.GpuShader, cubemap: gp
         .name = "Skybox pipeline",
         .shader = shader.handle,
         .cull_mode = .front,
-        .depth_format = .d32,
-        .depth_write = false,
         .layout = &.{},
-        .resources = &.{
-            .{ .name = "vsParams", .visibility = .vertex_fragment, .kind = .uniform_buffer },
-            .{ .name = "skyboxTexture", .visibility = .fragment, .kind = .texture },
-            .{ .name = "skyboxSampler", .visibility = .fragment, .kind = .sampler },
-        },
-        .index_type = .uint32,
+        .resources = skybox_shader.resources,
     });
+
+    const sampler = try device.createSampler(.{});
+    cubemap.setSampler(sampler);
 
     return .{
         .pipeline = pipeline,
         .shader = shader,
-        .sampler = try device.createSampler(.{}),
+        .sampler = sampler,
         .view_ubo = try device.createBuffer(.{
             .name = "Skybox view uniforms",
             .type = .uniform,
@@ -84,7 +81,6 @@ fn execute(self: *SkyboxPass, ctx: pass.PassContext) void {
         .resources = &.{
             .{ .name = "vsParams", .handle = .{ .uniform_buffer = self.view_ubo.handle } },
             .{ .name = "skyboxTexture", .handle = .{ .texture = self.cubemap.handle } },
-            .{ .name = "skyboxSampler", .handle = .{ .sampler = self.sampler.handle } },
         },
     }) catch |e| std.log.err("Failed to apply pipeline bindings: {t}", .{e});
     self.pipeline.draw(0, 3, 1);

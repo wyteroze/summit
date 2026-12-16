@@ -10,6 +10,8 @@ const Perf = @import("../../perf/Perf.zig");
 const render_types = @import("../types.zig");
 const text = @import("../text/text.zig");
 const math = core.math;
+const painter_shader = @import("../../shaders/painter.zig");
+const ui_shader = @import("../../shaders/ui.zig");
 
 const Active = enum { none, ui, painter };
 const initial_vertex_bytes = 4096 * @sizeOf(render_types.PainterVertex);
@@ -24,7 +26,6 @@ const GpuUiParams = extern struct {
     uv_size: [2]f32,
     is_text: u32,
     is_rounded: u32,
-    _pad: [2]f32 = undefined,
     corner_radii: [4]f32,
     border_widths: [4]f32,
     border_color: [4]f32,
@@ -37,68 +38,53 @@ const GpuPainterParams = extern struct {
     scale: f32,
     clip: u32,
     antialiased: u32,
-    _pad: u32 = 0,
-
-    comptime {
-        std.debug.assert(@sizeOf(GpuPainterParams) == 96);
-    }
 };
 
 const PerfCategory = Perf.Category("Renderer.UiPass");
 const UiPass = @This();
 ui_pipeline: gpu.GpuDevice.GpuPipeline,
-ui_shader: gpu.GpuDevice.GpuShader,
+shader_ui: gpu.GpuDevice.GpuShader,
 ui_sampler: gpu.GpuDevice.GpuSampler,
 ui_vs_ubuf: gpu.GpuDevice.GpuBuffer,
 ui_quad: gpu.types.GpuMesh,
 
 painter_pipeline: gpu.GpuDevice.GpuPipeline,
-painter_shader: gpu.GpuDevice.GpuShader,
+shader_painter: gpu.GpuDevice.GpuShader,
 painter_vs_ubuf: gpu.GpuDevice.GpuBuffer,
 painter_vbuf: gpu.GpuDevice.GpuBuffer,
 painter_ibuf: gpu.GpuDevice.GpuBuffer,
 
-pub fn init(device: *gpu.GpuDevice, ui_shader: gpu.GpuDevice.GpuShader, painter_shader: gpu.GpuDevice.GpuShader) !UiPass {
+pub fn init(device: *gpu.GpuDevice, shader_ui: gpu.GpuDevice.GpuShader, shader_painter: gpu.GpuDevice.GpuShader) !UiPass {
     const ui_pipeline = try device.createPipeline(.{
         .name = "Ui pipeline",
-        .shader = ui_shader.handle,
+        .shader = shader_ui.handle,
         .cull_mode = .front,
         .depth_format = null,
-        .depth_write = false,
         .alpha_blend_enabled = true,
         .layout = &.{
             .{ .offset = 0, .format = .float3 }, // pos
             .{ .offset = 12, .format = .float3 }, // normal
             .{ .offset = 24, .format = .float2 }, // uv
         },
-        .resources = &.{
-            .{ .name = "vsParams", .visibility = .vertex_fragment, .kind = .uniform_buffer },
-            .{ .name = "atlasTexture", .visibility = .fragment, .kind = .texture },
-            .{ .name = "atlasSampler", .visibility = .fragment, .kind = .sampler },
-        },
-        .index_type = .uint32,
+        .resources = ui_shader.resources,
     });
     const painter_pipeline = try device.createPipeline(.{
         .name = "Ui painter pipeline",
-        .shader = painter_shader.handle,
+        .shader = shader_painter.handle,
         .cull_mode = .none,
         .depth_format = null,
-        .depth_write = false,
         .alpha_blend_enabled = true,
         .layout = &.{
             .{ .offset = 0, .format = .float2 }, // pos
             .{ .offset = 8, .format = .float2 }, // uv
             .{ .offset = 16, .format = .float4 }, // color
         },
-        .resources = &.{
-            .{ .name = "vsParams", .visibility = .vertex_fragment, .kind = .uniform_buffer },
-        },
-        .index_type = .uint32,
+        .resources = painter_shader.resources,
     });
 
     return .{
         .ui_pipeline = ui_pipeline,
-        .ui_shader = ui_shader,
+        .shader_ui = shader_ui,
         .ui_sampler = try device.createSampler(.{}),
         .ui_vs_ubuf = try device.createBuffer(.{
             .name = "Ui vs ubuf",
@@ -126,7 +112,7 @@ pub fn init(device: *gpu.GpuDevice, ui_shader: gpu.GpuDevice.GpuShader, painter_
             .index_count = 6,
         },
         .painter_pipeline = painter_pipeline,
-        .painter_shader = painter_shader,
+        .shader_painter = shader_painter,
         .painter_vs_ubuf = try device.createBuffer(.{
             .name = "Painter vs ubuf",
             .type = .uniform,
@@ -149,13 +135,13 @@ pub fn init(device: *gpu.GpuDevice, ui_shader: gpu.GpuDevice.GpuShader, painter_
 
 pub fn deinit(self: *UiPass, allocator: std.mem.Allocator) void {
     self.ui_pipeline.deinit();
-    self.ui_shader.deinit();
+    self.shader_ui.deinit();
     self.ui_sampler.deinit();
     self.ui_vs_ubuf.deinit();
     self.ui_quad.deinit();
 
     self.painter_pipeline.deinit();
-    self.painter_shader.deinit();
+    self.shader_painter.deinit();
     self.painter_vs_ubuf.deinit();
     self.painter_vbuf.deinit();
     self.painter_ibuf.deinit();
@@ -261,6 +247,11 @@ fn execute(self: *UiPass, ctx: pass.PassContext) void {
 
             const texture_handle = obj.texture orelse default_image_handle;
             const sampler_handle = obj.sampler orelse default_sampler_handle;
+            if (texture_handle != default_image_handle) {
+                // TODO: We might want .fromHandle() constructors soon.
+                const tex: gpu.GpuDevice.GpuImage = .{ .handle = texture_handle, .backend = ctx.device.backend, .width = undefined, .height = undefined };
+                tex.setSampler(.{ .handle = sampler_handle, .backend = ctx.device.backend });
+            }
 
             self.ui_pipeline.applyBindings(.{
                 .vertex_buffers = .{ self.ui_quad.vertex_buffer.handle, null, null, null },
@@ -268,7 +259,6 @@ fn execute(self: *UiPass, ctx: pass.PassContext) void {
                 .resources = &.{
                     .{ .name = "vsParams", .handle = .{ .uniform_buffer = self.ui_vs_ubuf.handle } },
                     .{ .name = "atlasTexture", .handle = .{ .texture = texture_handle } },
-                    .{ .name = "atlasSampler", .handle = .{ .sampler = sampler_handle } },
                 },
             }) catch |e| std.log.err("Failed to apply pipeline bindings: {t}", .{e});
             self.ui_pipeline.draw(0, self.ui_quad.index_count, 1);

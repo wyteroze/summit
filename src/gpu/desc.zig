@@ -3,26 +3,19 @@
 const core = @import("../core/core.zig");
 const types = @import("types.zig");
 const platform_types = @import("../platform/types.zig");
+const shaders = @import("../shaders/shaders.zig");
 
+pub const Resource = shaders.interface.Resource;
 pub const Backend = enum { gl, d3d11, d3d12, vulkan };
-
-pub const ResourceKind = enum { uniform_buffer, storage_buffer, storage_buffer_rw, texture, sampler };
-pub const ResourceVisibility = enum { vertex, fragment, compute, vertex_fragment };
-
-pub const ResourceDesc = struct {
-    name: [:0]const u8,
-    kind: ResourceKind,
-    visibility: ResourceVisibility,
-};
 
 pub const BoundResource = struct {
     name: [:0]const u8,
-    handle: union(ResourceKind) {
+    handle: union(Resource.Kind) {
         uniform_buffer: types.BufferHandle,
-        storage_buffer: types.BufferHandle,
-        storage_buffer_rw: types.BufferHandle,
         texture: types.ImageHandle,
         sampler: types.SamplerHandle,
+        storage_buffer: types.BufferHandle,
+        storage_buffer_rw: types.BufferHandle,
     },
 };
 
@@ -52,6 +45,7 @@ pub const ImageDesc = struct {
     data: ?[]const u8 = null,
     is_cubemap: bool = false,
     is_render_target: bool = false,
+    sampler: ?types.SamplerHandle = null,
 };
 
 pub const VertexAttr = struct {
@@ -80,10 +74,10 @@ pub const PipelineDesc = struct {
     name: [:0]const u8,
     shader: types.ShaderHandle,
     layout: []const VertexAttr,
-    resources: []const ResourceDesc,
+    resources: []const Resource,
     topology: PrimitiveTopology = .tris,
     index_type: types.IndexType = .uint32,
-    cull_mode: CullMode = .none,
+    cull_mode: CullMode = .back,
     depth_write: bool = false,
     color_write_mask: ColorWriteMask = .all(),
     alpha_blend_enabled: bool = false,
@@ -97,7 +91,7 @@ pub const PipelineDesc = struct {
 pub const ComputePipelineDesc = struct {
     name: [:0]const u8,
     shader: types.ShaderHandle,
-    resources: []const ResourceDesc,
+    resources: []const Resource,
 };
 
 pub const CullMode = enum { none, front, back };
@@ -121,7 +115,6 @@ pub const Bindings = struct {
 };
 
 pub const ShaderStage = enum { vertex, fragment, compute };
-
 pub const ShaderStageDesc = struct {
     name: [:0]const u8,
     stage: ShaderStage,

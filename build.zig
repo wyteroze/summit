@@ -33,10 +33,13 @@ const dr_libs_impl =
     \\
 ;
 
+const spirv_cross_headers =
+    \\#include "spirv_cross_c.h"
+    \\
+;
+
 // These 3 following headers are specifically for
 // implementations of each backend in os/backends/*os name*.
-// Headers for other reasons most likely have a better place
-// (though I couldn't tell you where, maybe just create a new place for it)
 const windows_c_headers =
     \\
 ;
@@ -56,6 +59,9 @@ const linux_c_headers =
     \\#include <sys/syscall.h>
     \\
 ;
+
+// Shaders in `src/shaders` to compile
+const shaders = [_][]const u8{ "depth_prepass", "forward", "gizmo", "skybox", "light_cull", "painter", "ui" };
 
 // For Apple platforms
 const SdkPaths = struct {
@@ -80,8 +86,6 @@ const SdkPaths = struct {
     }
 };
 
-// There is like a 99% chance this does not compile on anything other than mac because of missing libraries
-// It shouldn't be too hard to fix though. I'm just focused on the engine for now
 pub fn build(b: *std.Build) !void {
     const target = b.standardTargetOptions(.{});
     const optimize = b.standardOptimizeOption(.{});
@@ -99,8 +103,8 @@ pub fn build(b: *std.Build) !void {
     const dep_dr_libs = b.dependency("dr_libs", .{});
     const dep_assimp = b.dependency("zig_assimp", .{ .target = target, .optimize = optimize, .formats = "STL,Obj,FBX,glTF,glTF2", .double = false, .zlib = false });
     const dep_zphysics = b.dependency("zphysics", .{ .target = target, .optimize = optimize });
-    const dep_zslang = b.dependency("zslang", .{ .target = target, .optimize = .fast });
-    const zlib_dep = b.dependency("zlib", .{ .target = target, .optimize = optimize });
+    const dep_zlib = b.dependency("zlib", .{ .target = target, .optimize = optimize });
+    const dep_spirv_cross = b.dependency("spirv_cross", .{});
 
     const os_headers = switch (target.result.os.tag) {
         .windows => windows_c_headers,
@@ -116,6 +120,7 @@ pub fn build(b: *std.Build) !void {
     const wrapper_h = c_src.add("wrapper.h", os_headers);
     const dr_libs_h = c_src.add("dr_libs.h", dr_libs_headers);
     const dr_libs_c = c_src.add("dr_libs_impl.c", dr_libs_impl);
+    const spirv_cross_h = c_src.add("spirv_cross.h", spirv_cross_headers);
 
     const translator: Translator =
         .init(dep_translate_c, .{
@@ -145,6 +150,13 @@ pub fn build(b: *std.Build) !void {
             .target = target,
             .optimize = optimize,
         });
+    const spirv_cross_translator: Translator =
+        .init(dep_translate_c, .{
+            .name = "Translate spirv_cross",
+            .c_source_file = spirv_cross_h,
+            .target = target,
+            .optimize = optimize,
+        });
 
     // Options exposed to the engine
     const engine_options = b.addOptions();
@@ -162,10 +174,10 @@ pub fn build(b: *std.Build) !void {
             .{ .name = "zphysics", .module = dep_zphysics.module("root") },
             .{ .name = "c", .module = translator.mod },
             .{ .name = "assimp", .module = assimp_translator.mod },
-            .{ .name = "slang", .module = dep_zslang.module("slang") },
             .{ .name = "freetype", .module = freetype_translator.mod },
             .{ .name = "dr_libs", .module = dr_libs_translator.mod },
             .{ .name = "diligent", .module = dep_diligent.module("diligent") },
+            .{ .name = "spirv_cross", .module = spirv_cross_translator.mod },
         },
     });
     engine_mod.addOptions("build_options", engine_options);
@@ -176,9 +188,42 @@ pub fn build(b: *std.Build) !void {
         .linkage = .static,
     });
 
+    // Build shaders
+    const spirv_target = b.resolveTargetQuery(.{
+        .cpu_arch = .spirv64,
+        .os_tag = .vulkan,
+        .ofmt = .spirv,
+        .cpu_model = .{ .explicit = &std.Target.spirv.cpu.vulkan_v1_2 },
+        .cpu_features_add = std.Target.spirv.featureSet(&.{ .int64, .mesh_shading_ext }),
+    });
+
+    for (shaders) |s| {
+        const mod = b.createModule(.{
+            .root_source_file = b.path(b.fmt("src/shaders/{s}.zig", .{s})),
+            .target = spirv_target,
+            .optimize = optimize,
+        });
+
+        const obj = b.addObject(.{
+            .name = s,
+            .root_module = mod,
+            .use_llvm = false,
+            .use_lld = false,
+        });
+
+        // Validate bytecode
+        const validate = b.addSystemCommand(&.{ "spirv-val", "-" });
+        validate.addFileArg2(obj.getEmittedBin(), .{});
+        validate.expectExitCode(0);
+
+        engine_mod.addAnonymousImport(b.fmt("{s}_spv", .{s}), .{ .root_source_file = obj.getEmittedBin() });
+        const install = b.addInstallBinFile(obj.getEmittedBin(), b.fmt("shaders/{s}.spv", .{s}));
+        b.getInstallStep().dependOn(&install.step);
+    }
+
     // Assimp
     const lib_assimp = dep_assimp.artifact("assimp");
-    lib_assimp.root_module.linkLibrary(zlib_dep.artifact("z"));
+    lib_assimp.root_module.linkLibrary(dep_zlib.artifact("z"));
     engine_mod.linkLibrary(lib_assimp);
     assimp_translator.addIncludePath(lib_assimp.getEmittedIncludeTree());
 
@@ -187,13 +232,6 @@ pub fn build(b: *std.Build) !void {
     engine_mod.linkLibrary(lib_freetype);
     freetype_translator.addIncludePath(lib_freetype.getEmittedIncludeTree());
 
-    // zslang
-    b.installDirectory(.{
-        .source_dir = dep_zslang.namedLazyPath("slang-runtime-dir"),
-        .install_dir = if (target.result.os.tag == .windows) .bin else .lib,
-        .install_subdir = "",
-    });
-
     // dr_libs
     dr_libs_translator.addIncludePath(dep_dr_libs.path(""));
     engine_mod.addCSourceFile(.{ .file = dr_libs_c, .language = .c });
@@ -201,6 +239,31 @@ pub fn build(b: *std.Build) !void {
 
     // zphysics
     engine_mod.linkLibrary(dep_zphysics.artifact("joltc"));
+
+    // spirv_tools
+    spirv_cross_translator.addIncludePath(dep_spirv_cross.path(""));
+    engine_mod.addCSourceFiles(.{
+        .root = dep_spirv_cross.path(""),
+        .flags = &.{
+            "-DSPIRV_CROSS_NAMESPACE_OVERRIDE=summit_spirv_cross",
+            "-DSPIRV_CROSS_C_API_GLSL",
+            "-DSPIRV_CROSS_C_API_HLSL",
+            "-DSPIRV_CROSS_C_API_CPP",
+            "-DSPIRV_CROSS_C_API_REFLECT",
+        },
+        .files = &.{
+            "spirv_cfg.cpp",
+            "spirv_cpp.cpp",
+            "spirv_cross.cpp",
+            "spirv_cross_c.cpp",
+            "spirv_cross_parsed_ir.cpp",
+            "spirv_cross_util.cpp",
+            "spirv_glsl.cpp",
+            "spirv_hlsl.cpp",
+            "spirv_parser.cpp",
+            "spirv_reflect.cpp",
+        },
+    });
 
     // Executable
     const exe_mod = b.createModule(.{

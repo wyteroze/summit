@@ -2,31 +2,30 @@
 
 const desc = @import("desc.zig");
 
-// Export shader stuff
-pub fn basicShaderDesc() desc.ShaderDesc {
-    const source = @embedFile("shaders/src/basic.slang");
+pub fn forwardShaderDesc() desc.ShaderDesc {
+    const source = @embedFile("forward_spv");
     return .{ .stages = &.{
-        .{ .name = "BasicShader: vertex", .stage = .vertex, .source = source, .entrypoint = "vertexMain" },
-        .{ .name = "BasicShader: pixel", .stage = .fragment, .source = source, .entrypoint = "fragmentMain" },
+        .{ .name = "ForwardShader: vertex", .stage = .vertex, .source = source, .entrypoint = "vertexMain" },
+        .{ .name = "ForwardShader: pixel", .stage = .fragment, .source = source, .entrypoint = "fragmentMain" },
     } };
 }
 
 pub fn depthPrepassShaderDesc() desc.ShaderDesc {
-    const source = @embedFile("shaders/src/depth_prepass.slang");
+    const source = @embedFile("depth_prepass_spv");
     return .{ .stages = &.{
         .{ .name = "DepthPrepassShader: vertex", .stage = .vertex, .source = source, .entrypoint = "vertexMain" },
     } };
 }
 
 pub fn lightCullShaderDesc() desc.ShaderDesc {
-    const source = @embedFile("shaders/src/light_cull.slang");
+    const source = @embedFile("light_cull_spv");
     return .{ .stages = &.{
         .{ .name = "LightCullShader: compute", .stage = .compute, .source = source, .entrypoint = "computeMain" },
     } };
 }
 
 pub fn skyboxShaderDesc() desc.ShaderDesc {
-    const source = @embedFile("shaders/src/skybox.slang");
+    const source = @embedFile("skybox_spv");
     return .{ .stages = &.{
         .{ .name = "SkyboxShader: vertex", .stage = .vertex, .source = source, .entrypoint = "vertexMain" },
         .{ .name = "SkyboxShader: fragment", .stage = .fragment, .source = source, .entrypoint = "fragmentMain" },
@@ -34,7 +33,7 @@ pub fn skyboxShaderDesc() desc.ShaderDesc {
 }
 
 pub fn uiShaderDesc() desc.ShaderDesc {
-    const source = @embedFile("shaders/src/ui.slang");
+    const source = @embedFile("ui_spv");
     return .{ .stages = &.{
         .{ .name = "UiShader: vertex", .stage = .vertex, .source = source, .entrypoint = "vertexMain" },
         .{ .name = "UiShader: fragment", .stage = .fragment, .source = source, .entrypoint = "fragmentMain" },
@@ -42,7 +41,7 @@ pub fn uiShaderDesc() desc.ShaderDesc {
 }
 
 pub fn painterShaderDesc() desc.ShaderDesc {
-    const source = @embedFile("shaders/src/painter.slang");
+    const source = @embedFile("painter_spv");
     return .{ .stages = &.{
         .{ .name = "PainterShader: vertex", .stage = .vertex, .source = source, .entrypoint = "vertexMain" },
         .{ .name = "PainterShader: fragment", .stage = .fragment, .source = source, .entrypoint = "fragmentMain" },
@@ -50,7 +49,7 @@ pub fn painterShaderDesc() desc.ShaderDesc {
 }
 
 pub fn gizmoShaderDesc() desc.ShaderDesc {
-    const source = @embedFile("shaders/src/gizmo.slang");
+    const source = @embedFile("gizmo_spv");
     return .{ .stages = &.{
         .{ .name = "GizmoShader: vertex", .stage = .vertex, .source = source, .entrypoint = "vertexMain" },
         .{ .name = "GizmoShader: fragment", .stage = .fragment, .source = source, .entrypoint = "fragmentMain" },

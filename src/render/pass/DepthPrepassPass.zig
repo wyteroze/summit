@@ -7,6 +7,7 @@ const math = core.math;
 const pass = @import("pass.zig");
 const gpu = @import("../../gpu/gpu.zig");
 const resource = @import("../resource.zig");
+const depth_prepass_shader = @import("../../shaders/depth_prepass.zig");
 
 const PerfCategory = Perf.Category("Renderer.DepthPrepassPass");
 const DepthPrepassPass = @This();
@@ -19,15 +20,10 @@ pub fn init(gpu_device: *gpu.GpuDevice, shader: gpu.GpuDevice.GpuShader) !DepthP
         .pipeline = try gpu_device.createPipeline(.{
             .name = "Depth prepass pipeline",
             .shader = shader.handle,
-            .index_type = .uint32,
-            .cull_mode = .back,
-            .depth_format = .d32,
             .color_format = null,
             .depth_write = true,
             .color_write_mask = .none(),
-            .resources = &.{
-                .{ .name = "VSParams", .kind = .uniform_buffer, .visibility = .vertex },
-            },
+            .resources = depth_prepass_shader.resources,
             .layout = &.{
                 .{ .offset = 0, .format = .float3 },
                 .{ .offset = 12, .format = .float3 },
@@ -65,7 +61,7 @@ pub fn execute(self: *DepthPrepassPass, ctx: pass.PassContext) void {
             .vertex_buffers = .{ obj.mesh.vertex_buffer.handle, null, null, null },
             .index_buffer = obj.mesh.index_buffer.handle,
             .resources = &.{
-                .{ .name = "VSParams", .handle = .{ .uniform_buffer = self.vs_ubuf.handle } },
+                .{ .name = "vsParams", .handle = .{ .uniform_buffer = self.vs_ubuf.handle } },
             },
         }) catch |e| std.log.err("Failed to apply pipeline bindings: {t}", .{e});
 

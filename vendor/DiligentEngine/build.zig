@@ -470,12 +470,12 @@ const Ctx = struct {
             &.{};
 
         const cxx_flags = std.mem.concat(b.allocator, []const u8, &.{
-            &.{ "-std=c++17", "-fno-sanitize=undefined" },
+            &.{ "-std=c++17", "-fno-sanitize=undefined", "-g", "-O0" },
             neon_flags,
             s.flags,
         }) catch @panic("OOM");
         const c_flags = std.mem.concat(b.allocator, []const u8, &.{
-            &.{"-fno-sanitize=undefined"},
+            &.{ "-fno-sanitize=undefined", "-g", "-O0" },
             neon_flags,
             s.flags,
         }) catch @panic("OOM");

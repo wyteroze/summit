@@ -6,10 +6,10 @@ const gpu = @import("../../gpu/gpu.zig");
 const core = @import("../../core/core.zig");
 const Perf = @import("../../perf/Perf.zig");
 const resource = @import("../resource.zig");
-const Renderer = @import("../Renderer.zig");
 const math = core.math;
+const light_cull_shader = @import("../../shaders/light_cull.zig");
 
-const tile_size = Renderer.tile_size;
+const tile_size = light_cull_shader.tile_size;
 
 const CullParams = extern struct {
     inv_proj: [4][4]f32,
@@ -31,13 +31,7 @@ pub fn init(gpu_device: *gpu.GpuDevice, shader: gpu.GpuDevice.GpuShader) !LightC
         .compute_pipeline = try gpu_device.createComputePipeline(.{
             .name = "Light cull pipeline",
             .shader = shader.handle,
-            .resources = &.{
-                .{ .name = "cullParams", .kind = .uniform_buffer, .visibility = .compute },
-                .{ .name = "depthTexture", .kind = .texture, .visibility = .compute },
-                .{ .name = "lights", .kind = .storage_buffer, .visibility = .compute },
-                .{ .name = "lightGrid", .kind = .storage_buffer_rw, .visibility = .compute },
-                .{ .name = "lightIndexList", .kind = .storage_buffer_rw, .visibility = .compute },
-            },
+            .resources = light_cull_shader.resources,
         }),
         .shader = shader,
         .cull_ubuf = try gpu_device.createBuffer(.{

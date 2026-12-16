@@ -192,4 +192,10 @@ pub const Backend = union(enum) {
             inline else => |*b| b.queryBackend(),
         };
     }
+
+    pub fn setSampler(self: *Backend, h: types.ImageHandle, s: types.SamplerHandle) void {
+        return switch (self.*) {
+            inline else => |*b| b.setSampler(h, s),
+        };
+    }
 };

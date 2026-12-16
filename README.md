@@ -94,7 +94,7 @@ Note that a C API is planned, which should be used for development instead once 
 * **Summit**: [Apache-2.0](https://github.com/wyteroze/summit/blob/main/LICENSE)
 * **Zig**: [MIT](https://codeberg.org/ziglang/zig/src/branch/master/LICENSE)
 * **Diligent Engine**: [Apache-2.0](https://github.com/DiligentGraphics/DiligentEngine/blob/master/License.txt)
-* **Slang**: [Apache-2.0 WITH LLVM-exception](https://github.com/shader-slang/slang/blob/master/LICENSE)
+* **SPIRV-Cross**: [Apache-2.0](https://github.com/KhronosGroup/SPIRV-Cross/blob/main/LICENSE)
 * **Lua**: [MIT](https://www.lua.org/license.html)
 * **Luau**: [MIT](https://github.com/luau-lang/luau/blob/master/LICENSE.txt)
 * **FreeType**: [FTL](https://gitlab.freedesktop.org/freetype/freetype/-/blob/master/docs/FTL.TXT)

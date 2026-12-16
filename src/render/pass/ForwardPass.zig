@@ -8,6 +8,9 @@ const core = @import("../../core/core.zig");
 const Perf = @import("../../perf/Perf.zig");
 const resource = @import("../resource.zig");
 const math = core.math;
+const foward_shader = @import("../../shaders/forward.zig");
+
+const tile_size = foward_shader.tile_size;
 
 const PerfCategory = Perf.Category("Renderer.ForwardPass");
 const ForwardPass = @This();
@@ -21,19 +24,7 @@ pub fn init(gpu_device: *gpu.GpuDevice, shader: gpu.GpuDevice.GpuShader) !Forwar
         .pipeline = try gpu_device.createPipeline(.{
             .name = "Forward pass pipeline",
             .shader = shader.handle,
-            .index_type = .uint32,
-            .depth_format = .d32,
-            .cull_mode = .back,
-            .depth_write = true,
-            .resources = &.{
-                .{ .name = "vsParams", .kind = .uniform_buffer, .visibility = .vertex_fragment },
-                .{ .name = "texture", .kind = .texture, .visibility = .vertex_fragment },
-                .{ .name = "sampler", .kind = .sampler, .visibility = .vertex_fragment },
-                .{ .name = "lightParams", .kind = .uniform_buffer, .visibility = .vertex_fragment },
-                .{ .name = "lights", .kind = .storage_buffer, .visibility = .fragment },
-                .{ .name = "lightGrid", .kind = .storage_buffer, .visibility = .fragment },
-                .{ .name = "lightIndexList", .kind = .storage_buffer, .visibility = .fragment },
-            },
+            .resources = foward_shader.resources,
             .layout = &.{
                 .{ .offset = 0, .format = .float3 },
                 .{ .offset = 12, .format = .float3 },
@@ -59,6 +50,7 @@ pub fn init(gpu_device: *gpu.GpuDevice, shader: gpu.GpuDevice.GpuShader) !Forwar
 pub fn execute(self: *ForwardPass, ctx: pass.PassContext) void {
     const z = PerfCategory.beginZone(@src(), "Execute");
     defer PerfCategory.endZone(z);
+
     const depth_handle = ctx.resources.get(resource.depth_buffer, .depth_target) orelse @panic("depth_buffer resource missing!");
     const color_handle = ctx.resources.get(resource.color_target, .render_target);
     ctx.device.beginPass(.{
@@ -74,8 +66,8 @@ pub fn execute(self: *ForwardPass, ctx: pass.PassContext) void {
     const light_index_list_handle = ctx.resources.get(resource.light_index_list, .storage_buffer) orelse @panic("light_index_list resource missing!");
 
     const tile_count: [2]u32 = .{
-        (ctx.view.viewport_size[0] + 15) / 16,
-        (ctx.view.viewport_size[1] + 15) / 16,
+        (ctx.view.viewport_size[0] + 15) / tile_size,
+        (ctx.view.viewport_size[1] + 15) / tile_size,
     };
     const light_params: gpu.types.GpuLightParams = .{
         .ambient = ctx.scene.ambient.toArr()[0..3].*,
@@ -92,13 +84,13 @@ pub fn execute(self: *ForwardPass, ctx: pass.PassContext) void {
         };
         self.vs_ubuf.update(std.mem.asBytes(&vs_params)) catch |e| std.log.err("{t}", .{e});
 
+        obj.material.image.setSampler(obj.material.sampler);
         self.pipeline.applyBindings(.{
             .vertex_buffers = .{ obj.mesh.vertex_buffer.handle, null, null, null },
             .index_buffer = obj.mesh.index_buffer.handle,
             .resources = &.{
                 .{ .name = "vsParams", .handle = .{ .uniform_buffer = self.vs_ubuf.handle } },
                 .{ .name = "texture", .handle = .{ .texture = obj.material.image.handle } },
-                .{ .name = "sampler", .handle = .{ .sampler = obj.material.sampler.handle } },
                 .{ .name = "lightParams", .handle = .{ .uniform_buffer = self.light_ubuf.handle } },
                 .{ .name = "lights", .handle = .{ .storage_buffer = lights_handle } },
                 .{ .name = "lightGrid", .handle = .{ .storage_buffer = light_grid_handle } },

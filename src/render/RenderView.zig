@@ -6,9 +6,10 @@ const gpu = @import("../gpu/gpu.zig");
 const Renderer = @import("Renderer.zig");
 const Ecs = @import("../ecs/Ecs.zig");
 const Perf = @import("../perf/Perf.zig");
+const light_cull_shader = @import("../shaders/light_cull.zig");
 
-const tile_size = Renderer.tile_size;
-const max_lights_per_tile = Renderer.max_lights_per_tile;
+const tile_size = light_cull_shader.tile_size;
+const max_lights_per_tile = light_cull_shader.max_lights_per_tile;
 
 const PerfCategory = Perf.Category("Renderer.RenderView");
 const RenderView = @This();

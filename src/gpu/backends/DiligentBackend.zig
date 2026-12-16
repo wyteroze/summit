@@ -49,7 +49,7 @@ fn summitPixelFormatToDiligent(format: types.PixelFormat) graphics.types.Texture
     };
 }
 
-fn summitVisibilityToDiligent(vis: desc.ResourceVisibility) graphics.types.ShaderType {
+fn summitVisibilityToDiligent(vis: desc.Resource.Visibility) graphics.types.ShaderType {
     return switch (vis) {
         .vertex => .{ .vertex = true },
         .fragment => .{ .pixel = true },
@@ -69,7 +69,7 @@ fn summitShaderStageToDiligent(stage: desc.ShaderStage) graphics.types.ShaderTyp
 /// Caller owns the returned slice
 fn buildResourceVars(
     allocator: std.mem.Allocator,
-    resources: []const desc.ResourceDesc,
+    resources: []const desc.Resource,
 ) ![]graphics.types.ShaderResourceVariableDesc {
     const vars = try allocator.alloc(graphics.types.ShaderResourceVariableDesc, resources.len);
     errdefer allocator.free(vars);
@@ -166,6 +166,7 @@ fn setVariable(vari: graphics.ShaderResourceVariable, handle: anytype) !void {
             const tex: graphics.Texture = .{ .raw = @ptrCast(@alignCast(tx)) };
             const view = tex.getDefaultView(.shader_resource) orelse
                 return error.ImageNotShaderResource;
+
             vari.set(view.asDeviceObject(), .{});
         },
         .sampler => |sm| {
@@ -360,11 +361,16 @@ pub fn createSampler(self: *DiligentBackend, d: desc.SamplerDesc) !types.Sampler
 }
 
 pub fn destroySampler(_: *DiligentBackend, h: types.SamplerHandle) void {
-    const z = PerfCategory.beginZone(@src(), "Destroy sampler");
-    defer PerfCategory.endZone(z);
-
     const sampler: graphics.Sampler = .{ .raw = @ptrCast(@alignCast(h)) };
     sampler.release();
+}
+
+pub fn setSampler(_: *DiligentBackend, i: types.ImageHandle, s: types.SamplerHandle) void {
+    const tex: graphics.Texture = .{ .raw = @ptrCast(@alignCast(i)) };
+    const sampler: graphics.Sampler = .{ .raw = @ptrCast(@alignCast(s)) };
+
+    const view = tex.getDefaultView(.shader_resource) orelse return;
+    view.setSampler(sampler);
 }
 
 // Image
@@ -437,6 +443,11 @@ pub fn createImage(self: *DiligentBackend, d: desc.ImageDesc) !types.ImageHandle
     };
 
     const image = try self.device.createTexture(tex_desc, tex_data);
+    if (d.sampler) |s| blk: {
+        const view = image.getDefaultView(.shader_resource) orelse break :blk;
+        view.setSampler(.{ .raw = @ptrCast(@alignCast(s)) });
+    }
+
     return @ptrCast(image.raw);
 }
 
@@ -477,7 +488,7 @@ pub fn createPipeline(self: *DiligentBackend, d: desc.PipelineDesc) !types.Pipel
 
     if (d.depth_format) |df| {
         gp.dsv_format = summitPixelFormatToDiligent(df);
-        gp.depth_stencil_desc.depth_enable = d.depth_write;
+        gp.depth_stencil_desc.depth_enable = true;
         gp.depth_stencil_desc.depth_write_enable = d.depth_write;
     } else {
         gp.dsv_format = .unknown;
@@ -896,9 +907,6 @@ pub fn destroySwapchain(_: *DiligentBackend, h: types.SwapchainHandle) void {
 // Misc
 
 pub fn imageGetRtv(_: *DiligentBackend, h: types.ImageHandle) ?types.RenderTargetHandle {
-    const z = PerfCategory.beginZone(@src(), "Get image render target view");
-    defer PerfCategory.endZone(z);
-
     const tex: graphics.Texture = .{ .raw = @ptrCast(@alignCast(h)) };
     const view = tex.getDefaultView(.render_target) orelse return null;
 
@@ -906,9 +914,6 @@ pub fn imageGetRtv(_: *DiligentBackend, h: types.ImageHandle) ?types.RenderTarge
 }
 
 pub fn imageGetDsv(_: *DiligentBackend, h: types.ImageHandle) ?types.DepthTargetHandle {
-    const z = PerfCategory.beginZone(@src(), "Get image depth stencil view");
-    defer PerfCategory.endZone(z);
-
     const tex: graphics.Texture = .{ .raw = @ptrCast(@alignCast(h)) };
     const view = tex.getDefaultView(.depth_stencil) orelse return null;
 

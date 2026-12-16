@@ -19,8 +19,6 @@ const Color = core.Color;
 // the buffer should be able to resize, so this
 // would be unneeded.
 pub const max_lights = 256;
-pub const tile_size = 16;
-pub const max_lights_per_tile = 64;
 
 const PerfCategory = Perf.Category("Renderer");
 const Renderer = @This();
@@ -59,7 +57,7 @@ pub fn init(allocator: std.mem.Allocator, gpu_device: *gpu.GpuDevice, skybox_cub
     errdefer allocator.destroy(light_cull_pass);
     light_cull_pass.* = try .init(gpu_device, light_cull_shader);
 
-    const forward_shader = try gpu_device.createShader(gpu.shaders.basicShaderDesc());
+    const forward_shader = try gpu_device.createShader(gpu.shaders.forwardShaderDesc());
     const forward_pass = try allocator.create(pass.ForwardPass);
     errdefer allocator.destroy(forward_pass);
     forward_pass.* = try .init(gpu_device, forward_shader);
@@ -98,6 +96,16 @@ pub fn init(allocator: std.mem.Allocator, gpu_device: *gpu.GpuDevice, skybox_cub
     try ui_graph.markExternal(resource.default_image);
     try ui_graph.compile();
 
+    const default_sampler = try gpu_device.createSampler(.{});
+    const default_image = try gpu_device.createImage(.{
+        .name = "Default image",
+        .width = 1,
+        .height = 1,
+        .format = .rgba8,
+        .data = &.{ 0xFF, 0xFF, 0xFF, 0xFF },
+    });
+    default_image.setSampler(default_sampler);
+
     return .{
         .allocator = allocator,
         .frame_allocator = .init(allocator),
@@ -105,15 +113,9 @@ pub fn init(allocator: std.mem.Allocator, gpu_device: *gpu.GpuDevice, skybox_cub
         .gpu_device = gpu_device,
         .scene_graph = scene_graph,
         .ui_graph = ui_graph,
-        .default_sampler = try gpu_device.createSampler(.{}),
+        .default_sampler = default_sampler,
         .windows = .init(allocator),
-        .default_image = try gpu_device.createImage(.{
-            .name = "Default image",
-            .width = 1,
-            .height = 1,
-            .format = .rgba8,
-            .data = &.{ 0xFF, 0xFF, 0xFF, 0xFF },
-        }),
+        .default_image = default_image,
         .default_quad = .{
             .vertex_buffer = try gpu_device.createBuffer(.{
                 .name = "Default quad vertex buffer",

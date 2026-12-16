@@ -2,6 +2,7 @@
 
 const std = @import("std");
 const Vec3 = @import("Vec3.zig").Vec3;
+const Vec4 = @import("Vec4.zig").Vec4;
 const Quat = @import("Quat.zig").Quat;
 
 pub const Mat4 = extern struct {
@@ -161,6 +162,16 @@ pub const Mat4 = extern struct {
             .y = self.m[1][0] * v.x + self.m[1][1] * v.y + self.m[1][2] * v.z,
             .z = self.m[2][0] * v.x + self.m[2][1] * v.y + self.m[2][2] * v.z,
         };
+    }
+
+    pub fn mulVec4(self: Mat4, v: Vec4) Vec4 {
+        const s = v.simd();
+        return .new(
+            @reduce(.Add, @as(Vec4.Simd4, self.m[0]) * s),
+            @reduce(.Add, @as(Vec4.Simd4, self.m[1]) * s),
+            @reduce(.Add, @as(Vec4.Simd4, self.m[2]) * s),
+            @reduce(.Add, @as(Vec4.Simd4, self.m[3]) * s),
+        );
     }
 
     pub fn components(self: Mat4) [16]f32 {

@@ -7,6 +7,7 @@ const pass = @import("pass.zig");
 const core = @import("../../core/core.zig");
 const Perf = @import("../../perf/Perf.zig");
 const Gizmos = @import("../Gizmos.zig");
+const gizmo_shader = @import("../../shaders/gizmo.zig");
 const math = core.math;
 
 const initial_vertex_bytes = 4096 * @sizeOf(Gizmos.Vertex);
@@ -30,17 +31,13 @@ fn makePipeline(
         .shader = shader.handle,
         .topology = .lines,
         .cull_mode = .none,
-        .depth_format = .d32,
-        .depth_write = false,
         .alpha_blend_enabled = true,
         .comparison_func = if (depth_test) .greater_equal else .always,
         .layout = &.{
             .{ .offset = 0, .format = .float3 }, // position
             .{ .offset = @offsetOf(Gizmos.Vertex, "color"), .format = .ubyte4_norm },
         },
-        .resources = &.{
-            .{ .name = "vsParams", .visibility = .vertex, .kind = .uniform_buffer },
-        },
+        .resources = gizmo_shader.resources,
     });
 }
 
