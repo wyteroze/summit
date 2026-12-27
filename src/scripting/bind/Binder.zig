@@ -166,8 +166,8 @@ pub fn Binder(comptime api: anytype) type {
             M.push(l, val);
         }
 
-        pub fn parseValue(_: *const Self, l: *zlua.Lua, comptime T: type, idx: i32) *T {
-            M.parse(T, l, idx);
+        pub fn parseValue(_: *const Self, l: *zlua.Lua, comptime T: type, idx: i32) T {
+            return M.parse(T, l, idx);
         }
 
         fn loader(comptime mod: types.Member) fn (*zlua.Lua) i32 {

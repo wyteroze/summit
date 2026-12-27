@@ -3,6 +3,10 @@
 const std = @import("std");
 const zlua = @import("zlua");
 const Ecs = @import("Ecs.zig");
+const Summit = @import("root").Summit;
+const Assets = @import("../assets/Assets.zig");
+const World3D = @import("../world3d/World3D.zig");
+const scripting = @import("../scripting/scripting.zig");
 const bind = @import("../scripting/bind/bind.zig");
 pub const Pushed = @import("../scripting/bind/wrap.zig").Pushed;
 
@@ -25,20 +29,29 @@ pub fn write(e: Ecs.Entity, l: *zlua.Lua, name: []const u8, comptime mode: Ecs.W
     const bytes = buf[0..info.size];
 
     var new_ref: ?i32 = null;
+    var new_script: ?scripting.Script.Instance = null;
     errdefer if (new_ref) |r| l.unref(r);
+    errdefer if (new_script) |*s| s.deinit();
 
+    const world_3d = &Summit.singleton().world_3d;
+    const runtime = &Summit.singleton().runtime;
     if (std.mem.eql(u8, info.type_name, type_name)) {
         const ref = l.ref(3);
         new_ref = ref;
 
         const v: LuaValue = .{ .l = l.mainThread(), .ref = ref };
         @memcpy(bytes, std.mem.asBytes(&v));
+    } else if (id == world_3d.component_ids.script) {
+        const asset = runtime.binder.parseValue(l, Assets.AssetHandle, 3);
+        new_script = try runtime.loadScript(asset, .{ .world = World3D.Handle{ .id = e.world_id } });
+        @memcpy(bytes, std.mem.asBytes(&new_script.?));
     } else {
         const c = Ecs.Codec.find(info.type_name) orelse return error.ComponentNotExposedToLua;
         c.read(l, 3, bytes);
     }
 
     try world.writeRawUnchecked(e, id, bytes, mode);
+    if (new_script) |script| try runtime.instantiateEntity(script, e);
 }
 
 pub fn addComponent(e: Ecs.Entity, l: *zlua.Lua, name: []const u8, ecs: *Ecs) !void {

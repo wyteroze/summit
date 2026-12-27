@@ -7,12 +7,15 @@ const Assets = @import("Assets.zig");
 const importers = @import("importers/importers.zig");
 const render = @import("../render/render.zig");
 
+const eql = std.mem.eql;
+
 pub const AssetResidency = enum { cpu, gpu };
 pub const AssetType = enum {
     mesh,
     image,
     font,
     audio,
+    script,
 
     pub fn uploadable(self: AssetType) bool {
         return switch (self) {
@@ -32,6 +35,7 @@ pub const CpuAssetData = union(AssetType) {
     image: types.Image,
     font: types.Font,
     audio: types.AudioStream,
+    script: types.ScriptBytecode,
 
     pub fn deinit(self: CpuAssetData, allocator: std.mem.Allocator) void {
         switch (self) {
@@ -39,37 +43,49 @@ pub const CpuAssetData = union(AssetType) {
         }
     }
 
+    /// Note that `bytes` will be freed shortly after this function, so duplicate it if you need it for longer.
     pub fn parse(allocator: std.mem.Allocator, io: std.Io, path: []const u8, bytes: []const u8) !CpuAssetData {
         const ext = std.Io.Dir.path.extension(path);
 
-        if (std.mem.eql(u8, ext, ".obj") or
-            std.mem.eql(u8, ext, ".glb") or
-            std.mem.eql(u8, ext, ".gltf") or
-            std.mem.eql(u8, ext, ".stl") or
-            std.mem.eql(u8, ext, ".fbx"))
+        if (eql(u8, ext, ".obj") or
+            eql(u8, ext, ".glb") or
+            eql(u8, ext, ".gltf") or
+            eql(u8, ext, ".stl") or
+            eql(u8, ext, ".fbx"))
         {
             return .{ .mesh = try importers.mesh_assimp.importMesh(allocator, .{ .bytes = bytes }) };
         }
 
-        if (std.mem.eql(u8, ext, ".png") or
-            std.mem.eql(u8, ext, ".bmp") or
-            std.mem.eql(u8, ext, ".jpg") or
-            std.mem.eql(u8, ext, ".jpeg") or
-            std.mem.eql(u8, ext, ".tiff") or
-            std.mem.eql(u8, ext, ".png"))
+        if (eql(u8, ext, ".png") or
+            eql(u8, ext, ".bmp") or
+            eql(u8, ext, ".jpg") or
+            eql(u8, ext, ".jpeg") or
+            eql(u8, ext, ".tiff") or
+            eql(u8, ext, ".png"))
         {
             return .{ .image = try importers.image_zigimg.importImage(allocator, io, .{ .bytes = bytes }) };
         }
 
-        if (std.mem.eql(u8, ext, ".ttf")) {
+        if (eql(u8, ext, ".ttf")) {
             return .{ .font = try importers.font_freetype.importFont(allocator, .{ .bytes = bytes }, .{}) };
         }
 
-        if (std.mem.eql(u8, ext, ".mp3")) {
+        if (eql(u8, ext, ".mp3")) {
             return .{ .audio = try importers.audio_dr.importAudio(allocator, .{ .bytes = bytes }, .{ .format = .mp3 }) };
         }
-        if (std.mem.eql(u8, ext, ".wav")) {
+        if (eql(u8, ext, ".wav")) {
             return .{ .audio = try importers.audio_dr.importAudio(allocator, .{ .bytes = bytes }, .{ .format = .wav }) };
+        }
+
+        if (eql(u8, ext, ".luau") or
+            eql(u8, ext, ".lua"))
+        {
+            return .{ .script = try importers.script_luau.importScript(allocator, .{ .bytes = bytes }, .source) };
+        }
+        if (eql(u8, ext, ".luauc") or
+            eql(u8, ext, ".luac"))
+        {
+            return .{ .script = try importers.script_luau.importScript(allocator, .{ .bytes = bytes }, .bytecode) };
         }
 
         std.log.err("unknown file type '{s}'", .{ext});
@@ -84,6 +100,7 @@ pub const GpuAssetData = union(AssetType) {
 
     // Not supported
     audio: noreturn,
+    script: noreturn,
 
     pub fn fromCpuData(from: CpuAssetData, name: []const u8, allocator: std.mem.Allocator, gpu_device: *gpu.GpuDevice, upload_ctx: Assets.UploadContext) !GpuAssetData {
         switch (from) {

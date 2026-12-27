@@ -3,7 +3,7 @@
 
 const ENTITY_COLUMNS, ENTITY_ROWS = 1, 1
 local assets = require("@assets")
-local gizmos = require("@render/gizmos")
+-- local gizmos = require("@render/gizmos")
 const ui = require("@ui")
 local spin: System = {}
 spin.query = { "Spin" }
@@ -17,6 +17,7 @@ function spin.init()
 			entity:addComponent("Rotation", Quat.identity)
 			entity:addComponent("Mesh", assets.load("asset://models/cube.fbx"))
 			entity:addComponent("Image", assets.load("asset://images/summit.png"))
+			entity:addComponent("Script", assets.load("asset://scripts/cube.luau"))
 			entity:addComponent("Spin", Vec3.new(1, 2, 3))
 			entity:addComponent("Collider", {})
 			entity:addComponent("RigidBody", {})
@@ -41,7 +42,6 @@ end
 function spin.update(entity: Entity, dt: number)
 	-- local delta = Quat.fromEuler(entity.Spin:scale(dt))
 	-- entity.Rotation = (entity.Rotation * delta):normalize()
-	gizmos.box(entity.Position, Vec3.one, entity.Rotation, Color.fromName("Magenta"))
 end
 
 function spin.contactBegan(entity: Entity, other: Entity, contact: Contact)

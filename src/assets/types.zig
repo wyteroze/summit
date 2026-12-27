@@ -6,8 +6,8 @@ const math = @import("../core/math/math.zig");
 const text = @import("../render/text/text.zig");
 
 pub const Mesh = struct {
-    vertices: []gpu.types.Vertex,
-    indices: []u32,
+    vertices: []const gpu.types.Vertex,
+    indices: []const u32,
 
     pub fn deinit(self: *const Mesh, allocator: std.mem.Allocator) void {
         allocator.free(self.vertices);
@@ -19,7 +19,7 @@ pub const Image = struct {
     width: usize,
     height: usize,
     format: gpu.types.PixelFormat,
-    data: []u8,
+    data: []const u8,
 
     pub fn bytes(self: *const Image, comptime T: type) []T {
         return std.mem.bytesAsSlice(T, self.data);
@@ -35,11 +35,11 @@ pub const Glyph = struct {
     size: [2]u32,
     bearing: [2]i32,
     advance: f32,
-    pixels: []u8,
+    pixels: []const u8,
 };
 
 pub const Font = struct {
-    glyphs: []Glyph,
+    glyphs: []const Glyph,
     ascent: f32,
     descent: f32,
     line_gap: f32,
@@ -47,6 +47,17 @@ pub const Font = struct {
     pub fn deinit(self: *const Font, allocator: std.mem.Allocator) void {
         for (self.glyphs) |g| allocator.free(g.pixels);
         allocator.free(self.glyphs);
+    }
+};
+
+pub const ScriptBytecode = struct {
+    // Sentinel terminated because other apis expect it to be so.
+    chunk_name: [:0]const u8,
+    bytes: []const u8,
+
+    pub fn deinit(self: *const ScriptBytecode, allocator: std.mem.Allocator) void {
+        allocator.free(self.chunk_name);
+        allocator.free(self.bytes);
     }
 };
 

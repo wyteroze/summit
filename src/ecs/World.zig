@@ -10,6 +10,7 @@
 //! Currently not thread-safe.
 
 const std = @import("std");
+const Summit = @import("root").Summit;
 const Ecs = @import("Ecs.zig");
 const Entity = Ecs.Entity;
 const ComponentId = Ecs.ComponentId;
@@ -47,6 +48,7 @@ hierarchy: Hierarchy,
 changed_set: std.AutoHashMap(u64, void),
 // This lives here instead of ComponentRegistry because it has no idea when components are modified.
 changed_components: std.ArrayList(ChangedComponent),
+// Optional data that can be attached to this World.
 user_data: ?*anyopaque = null,
 
 pub fn init(id: u8, allocator: std.mem.Allocator) World {
@@ -67,6 +69,7 @@ pub fn init(id: u8, allocator: std.mem.Allocator) World {
 
 pub fn deinit(self: *World) void {
     self.systems.deinit();
+    Summit.singleton().runtime.deinitScripts(self);
     for (self.storages.items) |*s| s.deinit();
     self.hierarchy.deinit();
     self.changed_set.deinit();
@@ -160,6 +163,7 @@ pub fn unregisterSystem(self: *World, handle: SystemRegistry.SystemHandle) !void
 
 pub fn update(self: *World, dt: f32) void {
     self.systems.runAll(self, dt);
+    Summit.singleton().runtime.updateScripts(self, dt);
 }
 
 fn ensureBelongsToMe(self: *World, entityOrComponent: anytype) !void {
@@ -433,10 +437,13 @@ const bind = @import("../scripting/bind/bind.zig");
 /// should always use a `*World` directly, while Lua uses this `WorldHandle`.
 pub const WorldHandle = struct {
     id: u8,
-    ecs: *Ecs,
+
+    fn getEcs() *Ecs {
+        return &Summit.singleton().ecs;
+    }
 
     pub fn isAlive(self: WorldHandle) bool {
-        return self.ecs.isWorldAlive(self.id);
+        return getEcs().isWorldAlive(self.id);
     }
 
     pub fn eql(self: WorldHandle, other: WorldHandle) bool {
@@ -444,13 +451,13 @@ pub const WorldHandle = struct {
     }
 
     pub fn registerComponent(self: WorldHandle, name: []const u8) !void {
-        const w = self.ecs.getWorld(self.id) catch return error.InvalidHandle;
+        const w = getEcs().getWorld(self.id) catch return error.InvalidHandle;
         // Lua doesn't really have anything to do with component ids yet, just discard the result.
         _ = try w.registerLuaComponent(name);
     }
 
     pub fn spawnEntity(self: WorldHandle) !Entity {
-        const w = self.ecs.getWorld(self.id) catch return error.InvalidHandle;
+        const w = getEcs().getWorld(self.id) catch return error.InvalidHandle;
         return try w.spawnEntity();
     }
 

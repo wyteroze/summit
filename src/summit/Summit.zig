@@ -262,15 +262,18 @@ pub fn setupTestScene(self: *Summit) !void {
     const scene_id = world.components.id("Scene").?;
     const light_id = world.components.id("Light").?;
 
+    const w3d_handle = self.world_3d.asHandle();
     // Systems
     {
-        const script = try self.runtime.loadScript("asset://systems/fly_cam.luau");
-        try self.runtime.setGlobal(script, "world", World3D.World3DHandle{ .ecs = &self.ecs, .id = world.id });
+        const a = try self.assets.load("asset://systems/fly_cam.luau");
+        defer a.cpuRelease();
+        const script = try self.runtime.loadScript(a, .{ .world = w3d_handle });
         _ = self.runtime.instantiateSystem(script, world) catch |e| std.log.err("Failed to instantiate fly system: {t}", .{e});
     }
     {
-        const script = try self.runtime.loadScript("asset://systems/spin.luau");
-        try self.runtime.setGlobal(script, "world", World3D.World3DHandle{ .ecs = &self.ecs, .id = world.id });
+        const a = try self.assets.load("asset://systems/spin.luau");
+        defer a.cpuRelease();
+        const script = try self.runtime.loadScript(a, .{ .world = w3d_handle });
         _ = self.runtime.instantiateSystem(script, world) catch |e| std.log.err("Failed to instantiate spin system: {t}", .{e});
     }
 
@@ -309,15 +312,15 @@ pub fn setupTestScene(self: *Summit) !void {
 
     // Scripts
     {
-        const script = try self.runtime.loadScript("asset://scripts/camera.luau");
-        try world.set(camera, script_id, scripting.Runtime.ScriptHandle, script);
-        try self.runtime.setGlobal(script, "world", World3D.World3DHandle{ .ecs = &self.ecs, .id = world.id });
+        const a = try self.assets.load("asset://scripts/camera.luau");
+        const script = try self.runtime.loadScript(a, .{ .world = w3d_handle });
+        try world.set(camera, script_id, scripting.Script.Instance, script);
         self.runtime.instantiateEntity(script, camera) catch |e| std.log.err("Failed to instantiate camera script: {t}", .{e});
     }
     {
-        const script = try self.runtime.loadScript("asset://scripts/floor.luau");
-        try world.set(floor, script_id, scripting.Runtime.ScriptHandle, script);
-        try self.runtime.setGlobal(script, "world", World3D.World3DHandle{ .ecs = &self.ecs, .id = world.id });
+        const a = try self.assets.load("asset://scripts/floor.luau");
+        const script = try self.runtime.loadScript(a, .{ .world = w3d_handle });
+        try world.set(floor, script_id, scripting.Script.Instance, script);
         self.runtime.instantiateEntity(script, floor) catch |e| std.log.err("Failed to instantiate floor script: {t}", .{e});
     }
 
@@ -340,9 +343,11 @@ fn dispatchEvent(self: *Summit, entity: Ecs.Entity, evt: Ecs.EventCallback) void
     const script_id = self.world_3d.component_ids.script;
 
     // First, the entity's own script
-    if (world.getComponent(entity, script_id, scripting.Runtime.ScriptHandle) catch null) |handle| {
-        if (self.runtime.getScript(handle.*)) |s| s.dispatch(entity, evt) else |_| {}
+    if (world.getComponent(entity, script_id, scripting.Script.Instance) catch null) |inst| blk: {
+        const s = self.runtime.getScript(inst.*) catch break :blk;
+        self.runtime.dispatch(s, entity, evt);
     }
+
     // Then systems whose query matches
     world.systems.dispatchEvent(world, entity, evt);
 }

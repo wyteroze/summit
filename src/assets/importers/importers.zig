@@ -4,6 +4,7 @@ pub const mesh_assimp = @import("mesh_assimp.zig");
 pub const image_zigimg = @import("image_zigimg.zig");
 pub const font_freetype = @import("font_freetype.zig");
 pub const audio_dr = @import("audio_dr.zig");
+pub const script_luau = @import("script_luau.zig");
 
 pub const ImportLocation = union(enum) {
     path: []const u8,

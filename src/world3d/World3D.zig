@@ -11,6 +11,7 @@ const scripting = @import("../scripting/scripting.zig");
 const render = @import("../render/render.zig");
 const gpu = @import("../gpu/gpu.zig");
 const Perf = @import("../perf/Perf.zig");
+const Summit = @import("root").Summit;
 pub const types = @import("types.zig");
 pub const collect = @import("collect.zig");
 pub const Physics = @import("physics/Physics.zig");
@@ -58,7 +59,7 @@ pub fn init(
     const position = try world.registerComponent(math.Vec3, "Position"); // For moving entities
     const rotation = try world.registerComponent(math.Quat, "Rotation"); // For rotating entites (Euler)
     const scale = try world.registerComponent(math.Vec3, "Scale"); // For scaling entities
-    const script = try world.registerComponent(scripting.Runtime.ScriptHandle, "Script"); // For giving entities behavior
+    const script = try world.registerComponent(scripting.Script.Instance, "Script"); // For giving entities behavior
     const light = try world.registerComponent(render.types.Light, "Light"); // For creating sources of illumination
     const name = try world.registerComponent([]const u8, "Name"); // For naming an entity (we don't use it, but lua does)
     const audio_listener = try world.registerComponent(Audio.types.AudioListener, "AudioListener");
@@ -92,6 +93,10 @@ pub fn deinit(self: *World3D) void {
     self.physics.deinit();
 }
 
+pub fn asHandle(self: *const World3D) Handle {
+    return .{ .id = self.world.id };
+}
+
 pub fn update(self: *World3D, dt: f32) void {
     const z = PerfCategory.beginZone(@src(), "Update");
     defer PerfCategory.endZone(z);
@@ -103,6 +108,15 @@ pub fn update(self: *World3D, dt: f32) void {
         std.log.err("Physics.pull() failed: {t}", .{e});
     self.world.clearChanged();
     self.world.update(dt);
+
+    // Call update functions for entities w/ scripts
+    const runtime = &Summit.singleton().runtime;
+    var iter = self.world.queryUnchecked(&.{self.component_ids.script}).iterator();
+    while (iter.next()) |e| {
+        const inst = self.world.getComponentUnchecked(e, self.component_ids.script, scripting.Script.Instance) orelse continue;
+        var s = runtime.getScript(inst.*) catch continue;
+        if (s.lifecycle_refs.get(.update)) |ref| runtime.call(s, ref, .{ e, dt }) catch continue;
+    }
 }
 
 pub fn raycast(self: *World3D, origin: math.Vec3, dir: math.Vec3, opts: Physics.RaycastOptions) ?Physics.RaycastHit {
@@ -114,33 +128,36 @@ pub fn getContacts(self: *const World3D) []const Physics.Contact {
 }
 
 const bind = @import("../scripting/bind/bind.zig");
-pub const World3DHandle = struct {
+pub const Handle = struct {
     id: u8,
-    ecs: *Ecs,
 
-    const ToWorldHandle = bind.Via(World3DHandle, Ecs.World.WorldHandle, struct {
-        fn f(h: World3DHandle) Ecs.World.WorldHandle {
-            return .{ .id = h.id, .ecs = h.ecs };
+    const ToWorldHandle = bind.Via(Handle, Ecs.World.WorldHandle, struct {
+        fn f(h: Handle) Ecs.World.WorldHandle {
+            return .{ .id = h.id };
         }
     }.f);
 
-    pub fn isAlive(self: World3DHandle) bool {
-        return self.ecs.isWorldAlive(self.id);
+    fn getEcs() *Ecs {
+        return &Summit.singleton().ecs;
     }
 
-    pub fn eql(self: World3DHandle, other: World3DHandle) bool {
+    pub fn isAlive(self: Handle) bool {
+        return getEcs().isWorldAlive(self.id);
+    }
+
+    pub fn eql(self: Handle, other: Handle) bool {
         return self.id == other.id;
     }
 
-    pub fn get(self: World3DHandle) !*World3D {
-        const w = try self.ecs.getWorld(self.id);
+    pub fn get(self: Handle) !*World3D {
+        const w = try getEcs().getWorld(self.id);
         const ud = w.user_data orelse return error.NoWorld3D;
         return @ptrCast(@alignCast(ud));
     }
 
     // Opts anonymous struct is temporary until Lua can pass slices
     pub fn raycast(
-        self: World3DHandle,
+        self: Handle,
         origin: math.Vec3,
         dir: math.Vec3,
         opts: struct {
@@ -152,21 +169,21 @@ pub const World3DHandle = struct {
         return (try self.get()).raycast(origin, dir, .{ .max_distance = opts.max_distance, .include_sensors = opts.include_sensors });
     }
 
-    pub const sub_api = bind.handle(World3DHandle, .{
-        .alive = bind.func("isAlive", World3DHandle.isAlive),
-        .inherit = bind.inherit(World3DHandle.ToWorldHandle, Ecs.World.WorldHandle.sub_api),
+    pub const sub_api = bind.handle(Handle, .{
+        .alive = bind.func("isAlive", Handle.isAlive),
+        .inherit = bind.inherit(Handle.ToWorldHandle, Ecs.World.WorldHandle.sub_api),
         .methods = &.{
-            bind.func("raycast", World3DHandle.raycast),
+            bind.func("raycast", Handle.raycast),
         },
         .ops = .{
-            .eq = .{ .member = bind.func("eql", World3DHandle.eql) },
+            .eq = .{ .member = bind.func("eql", Handle.eql) },
         },
     });
 };
 
 pub const api = bind.module("world3d", .{
     .members = &.{
-        World3DHandle.sub_api,
+        Handle.sub_api,
         bind.record(types.Collider, .{}),
         bind.record(types.RigidBody, .{}),
         bind.record(types.Axes, .{}).doc(.{

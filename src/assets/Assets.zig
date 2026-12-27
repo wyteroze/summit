@@ -7,6 +7,7 @@ const bind = @import("../scripting/bind/bind.zig");
 const render = @import("../render/render.zig");
 const Uri = @import("../core/Uri.zig");
 const Perf = @import("../perf/Perf.zig");
+const Summit = @import("root").Summit;
 pub const AssetData = @import("AssetData.zig");
 pub const types = @import("types.zig");
 
@@ -19,40 +20,43 @@ pub const UploadContext = struct {
 
 pub const AssetHandle = struct {
     id: u64,
-    assets: *Assets,
+
+    fn getAssets() *Assets {
+        return &Summit.singleton().assets;
+    }
 
     pub fn hasCpuData(self: AssetHandle) bool {
-        return if (self.assets.getCpuData(self.id)) |_| true else |_| false;
+        return if (getAssets().getCpuData(self.id)) |_| true else |_| false;
     }
 
     pub fn hasGpuData(self: AssetHandle) bool {
-        return if (self.assets.getGpuData(self.id)) |_| true else |_| false;
+        return if (getAssets().getGpuData(self.id)) |_| true else |_| false;
     }
 
     // handling functions for these errors at every call site would be
     // annoying, it's better to handle it here instead of bubbling it up to the caller
     pub fn cpuClone(self: AssetHandle) AssetHandle {
-        self.assets.cpuRef(self.id) catch {
+        getAssets().cpuRef(self.id) catch {
             std.log.warn("attempt to clone cpu data when none exists", .{});
         };
         return self;
     }
 
     pub fn cpuRelease(self: AssetHandle) void {
-        self.assets.cpuDeref(self.id) catch {
+        getAssets().cpuDeref(self.id) catch {
             std.log.warn("attempt to release cpu data when none exists", .{});
         };
     }
 
     pub fn gpuClone(self: AssetHandle) AssetHandle {
-        self.assets.gpuRef(self.id) catch {
+        getAssets().gpuRef(self.id) catch {
             std.log.warn("attempt to clone gpu data when none exists", .{});
         };
         return self;
     }
 
     pub fn gpuRelease(self: AssetHandle) void {
-        self.assets.gpuDeref(self.id) catch {
+        getAssets().gpuDeref(self.id) catch {
             std.log.warn("attempt to release gpu data when none exists", .{});
         };
     }
@@ -62,8 +66,9 @@ pub const AssetHandle = struct {
         .image => types.Image,
         .font => types.Font,
         .audio => types.AudioStream,
+        .script => types.ScriptBytecode,
     } {
-        const data = try self.assets.getCpuData(self.id);
+        const data = try getAssets().getCpuData(self.id);
         const a_type = @as(AssetData.AssetType, data);
         if (a_type != asset_type) return error.WrongAssetKind;
 
@@ -76,7 +81,7 @@ pub const AssetHandle = struct {
         .font => render.text.FontAtlas,
         else => unreachable,
     } {
-        const data = try self.assets.getGpuData(self.id);
+        const data = try getAssets().getGpuData(self.id);
         const a_type = @as(AssetData.AssetType, data);
         if (a_type != asset_type) return error.WrongAssetKind;
         if (!a_type.uploadable()) return error.UnuploadableAssetKind;
@@ -97,7 +102,7 @@ pub const AssetHandle = struct {
     /// THIS DECREMENTS REFCOUNT OF CPU DATA
     /// Make sure to ref your cpu data if needed
     pub fn upload(self: AssetHandle, upload_ctx: UploadContext) !void {
-        try self.assets.upload(self, upload_ctx);
+        try getAssets().upload(self, upload_ctx);
         self.cpuRelease();
     }
 
@@ -168,7 +173,7 @@ pub fn load(self: *Assets, uri: []const u8) !AssetHandle {
     const id = std.hash.Wyhash.hash(hash_seed, uri);
     if (self.slots.getPtr(id)) |slot| if (slot.cpu_data != null) {
         slot.cpu_data_refcount.? += 1;
-        return .{ .id = id, .assets = self };
+        return .{ .id = id };
     };
 
     const bytes = try self.filesystem.read(self.allocator, uri);
@@ -177,7 +182,7 @@ pub fn load(self: *Assets, uri: []const u8) !AssetHandle {
     const data: AssetData.CpuAssetData = try .parse(self.allocator, self.io, uri, bytes);
     try self.slots.put(id, .{ .cpu_data = data, .cpu_data_refcount = 1, .uri = try self.allocator.dupe(u8, uri) });
 
-    return .{ .id = id, .assets = self };
+    return .{ .id = id };
 }
 
 pub fn upload(self: *Assets, handle: AssetHandle, upload_ctx: UploadContext) !void {

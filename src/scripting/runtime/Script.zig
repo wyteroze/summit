@@ -2,6 +2,8 @@
 
 const std = @import("std");
 const zlua = @import("zlua");
+const Summit = @import("root").Summit;
+const Assets = @import("../../assets/Assets.zig");
 const World3D = @import("../../world3d/World3D.zig");
 const Host = @import("../bind/bind.zig").Host;
 const core = @import("../../core/core.zig");
@@ -13,51 +15,35 @@ const Perf = @import("../../perf/Perf.zig");
 const Lua = zlua.Lua;
 
 pub const Lifecycle = enum { init, update, deinit };
+pub const Instance = struct {
+    asset: Assets.AssetHandle,
+    world_id: u8,
+
+    pub fn deinit(self: *Instance) void {
+        const runtime = &Summit.singleton().runtime;
+        const s = runtime.getScript(self.*) catch return;
+        runtime.releaseScript(s);
+    }
+};
 
 const PerfCategory = Perf.Category("scripting.Runtime.Script");
 const Script = @This();
-uri: []const u8,
-arena: std.heap.ArenaAllocator,
-main: *Lua,
+asset: Assets.AssetHandle,
 state: *Lua,
 thread_ref: i32,
 ref: i32,
-binder: bind.Binder(bind.api),
 lifecycle_refs: std.enums.EnumArray(Lifecycle, ?i32) = .initFill(null),
 event_refs: std.enums.EnumArray(Ecs.EventCallback.Tag, ?i32) = .initFill(null),
 
 pub fn init(
-    uri: []const u8,
-    main: *Lua,
+    bytecode: Assets.types.ScriptBytecode,
     state: *Lua,
     thread_ref: i32,
-    source: []const u8,
-    src_type: enum { source, bytecode },
     binder: bind.Binder(bind.api),
 ) !Script {
-    // compile and run script
-    const bytecode = switch (src_type) {
-        .source => try zlua.compile(state.allocator(), source, .{
-            .vector_lib = binder.vec_lib,
-            .vector_ctor = binder.vec_ctor,
-            .vector_type = binder.vec_type,
-        }),
-        .bytecode => source,
-    };
-    defer if (src_type == .source) state.allocator().free(bytecode);
-
-    if (bytecode.len > 0 and bytecode[0] == 0) {
-        errors.log(state.toString(-1) catch "unknown error", uri);
-        state.pop(1);
-        return error.ScriptCompilationFailed;
-    }
-
-    const chunk = try state.allocator().printSentinel("={s}", .{uri}, 0);
-    defer state.allocator().free(chunk);
-
-    try state.loadBytecode(chunk, bytecode);
+    try state.loadBytecode(bytecode.chunk_name, bytecode.bytes);
     state.protectedCall(.{ .args = 0, .results = 1 }) catch {
-        errors.log(state.toString(-1) catch "unknown error", uri);
+        errors.log(state.toString(-1) catch "unknown error", bytecode.chunk_name);
         state.pop(1);
 
         return error.ScriptInitFailed;
@@ -78,12 +64,11 @@ pub fn init(
 
     var arena: std.heap.ArenaAllocator = .init(state.allocator());
     errdefer arena.deinit();
-    const uri_dupe = try arena.allocator().dupe(u8, uri);
+    const cn = try arena.allocator().dupeSentinel(u8, bytecode.chunk_name, 0);
 
     return .{
-        .uri = uri_dupe,
+        .chunk_name = cn,
         .arena = arena,
-        .main = main,
         .state = state,
         .thread_ref = thread_ref,
         .ref = ref,
@@ -96,7 +81,6 @@ pub fn deinit(self: *Script) void {
     for (self.lifecycle_refs.values) |v| if (v) |r| self.state.unref(r);
 
     self.state.unref(self.ref);
-    self.main.unref(self.thread_ref);
     self.arena.deinit();
 }
 
@@ -323,5 +307,5 @@ fn pushMsgHandler(self: *const Script) i32 {
 
 fn luaErr(self: *const Script) void {
     defer self.state.pop(1);
-    errors.log(self.state.toString(-1) catch "unknown error", self.uri);
+    errors.log(self.state.toString(-1) catch "unknown error", self.chunk_name);
 }
