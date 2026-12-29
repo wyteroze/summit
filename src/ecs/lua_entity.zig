@@ -41,18 +41,21 @@ pub fn newindex(e: Entity, l: *zlua.Lua, name: []const u8, ecs: *Ecs) !void {
     return lua_components.write(e, l, name, .upsert, ecs);
 }
 
+pub fn getParent(e: Entity, ecs: *Ecs) !?Entity {
+    const w = try worldOf(e, ecs);
+    return w.getParent(e);
+}
+
+pub fn setParent(e: Entity, parent: ?Entity, ecs: *Ecs) !void {
+    const w = try worldOf(e, ecs);
+    try w.setParent(e, parent);
+}
+
 pub const sub_api = bind.handle(Entity, .{
     .alive = bind.func("isAlive", isAlive),
-    .methods = &.{
-        bind.func("addComponent", lua_components.addComponent),
-        bind.func("setComponent", lua_components.setComponent),
-        bind.func("getComponent", lua_components.getComponent).doc(.{
-            .returns_luau = "any?",
-        }),
-        bind.func("hasComponent", hasComponent),
-        bind.func("removeComponent", removeComponent),
-        bind.func("destroy", destroy),
-    },
+    .methods = &.{ bind.func("addComponent", lua_components.addComponent), bind.func("setComponent", lua_components.setComponent), bind.func("getComponent", lua_components.getComponent).doc(.{
+        .returns_luau = "any?",
+    }), bind.func("hasComponent", hasComponent), bind.func("removeComponent", removeComponent), bind.func("destroy", destroy), bind.func("getParent", getParent), bind.func("setParent", setParent) },
     .ops = .{
         .eq = .{ .member = bind.func("eq", Entity.eql) },
         .index = .{ .member = bind.func("index", index) },

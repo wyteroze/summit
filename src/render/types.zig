@@ -121,12 +121,12 @@ pub const RenderWindow = struct {
 };
 
 pub const LightKind = enum { point, directional };
-pub const PointLightParams = struct { radius: f32 };
+pub const PointLightParams = struct { radius: f32 = 1 };
 pub const Light = struct {
-    color: core.Color,
-    intensity: f32,
+    color: core.Color = .fromRgbFloat(1, 1, 1, 1),
+    intensity: f32 = 1,
     kind: union(LightKind) {
         point: PointLightParams,
         directional: void,
-    },
+    } = .directional,
 };

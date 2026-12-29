@@ -234,6 +234,7 @@ pub const CreateElementOptions = struct {
     borders: ?types.Borders = null,
     interactable: ?Interactable = null,
     painter: ?Painter = null,
+    render_view: ?types.RenderViewOptions = null,
 };
 
 pub fn createElement(self: *Ui, windowing: *Windowing, options: ?CreateElementOptions) !Element {
@@ -250,7 +251,7 @@ pub fn createElement(self: *Ui, windowing: *Windowing, options: ?CreateElementOp
 
     // This also checks if the parent is valid
     try self.world.setParent(entity, parent);
-    try self.world.set(entity, self.component_ids.interactable, Interactable, if (opts.interactable) |i| i else true);
+    try self.world.set(entity, self.component_ids.interactable, Interactable, if (opts.interactable) |i| i else false);
     try self.world.set(entity, self.component_ids.size, types.SizeMode, if (opts.size) |s| s else .{});
     try self.world.set(entity, self.component_ids.position, math.Vec2, if (opts.position) |p| p else .zero);
     try self.world.set(entity, self.component_ids.color, core.Color, if (opts.color) |c| c else .{});
@@ -265,6 +266,14 @@ pub fn createElement(self: *Ui, windowing: *Windowing, options: ?CreateElementOp
     }
     if (opts.image) |i| try self.world.set(entity, self.component_ids.image, types.Image, i);
     if (opts.painter) |p| try self.world.set(entity, self.component_ids.painter, Painter, p);
+    if (opts.render_view) |rv| {
+        if (rv.camera == Ecs.Entity.invalid or rv.scene == Ecs.Entity.invalid) {
+            std.log.err("RenderViewOptions must have valid camera and scene entities.", .{});
+            return error.InvalidRenderViewEntities;
+        }
+
+        try self.world.set(entity, self.component_ids.render_view, types.RenderViewOptions, rv);
+    }
 
     return .{ .entity = entity };
 }

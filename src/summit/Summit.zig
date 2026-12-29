@@ -215,9 +215,8 @@ pub fn init(self: *Summit, p_init: std.process.Init) !void {
         };
 
         // The actually relevant error already gets logged.
-        try self.runtime.run(s);
+        try self.runtime.run(s, .{});
     }
-    try self.setupTestScene();
     self.last_frame = std.Io.Clock.awake.now(self.io);
 }
 
@@ -313,96 +312,6 @@ pub fn update(self: *Summit) void {
     frame.submitAudio(self);
     self.assets.tick(start);
     self.runtime.gcCollect();
-}
-
-pub fn setupTestScene(self: *Summit) !void {
-    const window = try self.windowing.createWindow(.{ .title = "summit", .size = .new(1280, 720) });
-    self.windowing.main_window = window;
-    try window.focus();
-
-    const world = self.world_3d.world;
-    var ui = &self.ui;
-
-    // Create a scene inside of the world
-    const scene = try world.spawnEntity();
-
-    const pos_id = world.components.id("Position").?;
-    const rot_id = world.components.id("Rotation").?;
-    const scale_id = world.components.id("Scale").?;
-    const listener_id = world.components.id("AudioListener").?;
-    const camera_id = world.components.id("Camera").?;
-    const script_id = world.components.id("Script").?;
-    const scene_id = world.components.id("Scene").?;
-    const light_id = world.components.id("Light").?;
-
-    const w3d_handle = self.world_3d.asHandle();
-    // Systems
-    {
-        const a = try self.assets.load("asset://systems/fly_cam.luau");
-        defer a.cpuRelease();
-        const script = try self.runtime.loadScript(a, .{ .world = w3d_handle });
-        _ = self.runtime.instantiateSystem(script, world) catch |e| std.log.err("Failed to instantiate fly system: {t}", .{e});
-    }
-    {
-        const a = try self.assets.load("asset://systems/spin.luau");
-        defer a.cpuRelease();
-        const script = try self.runtime.loadScript(a, .{ .world = w3d_handle });
-        _ = self.runtime.instantiateSystem(script, world) catch |e| std.log.err("Failed to instantiate spin system: {t}", .{e});
-    }
-
-    // Make a camera for the scene
-    const camera = try world.spawnEntity();
-    try world.set(camera, pos_id, math.Vec3, .new(0, 0, 0));
-    try world.set(camera, rot_id, math.Quat, .identity);
-    try world.set(camera, scale_id, math.Vec3, .new(1, 1, 1));
-    try world.set(camera, listener_id, Audio.types.AudioListener, .{});
-    try world.set(camera, camera_id, World3D.types.Camera, .{});
-
-    const camera_2 = try world.spawnEntity();
-    try world.set(camera_2, pos_id, math.Vec3, .new(0, 0, 0));
-    try world.set(camera_2, rot_id, math.Quat, .identity);
-    try world.set(camera_2, scale_id, math.Vec3, .new(1, 1, 1));
-    try world.set(camera_2, camera_id, World3D.types.Camera, .{});
-
-    try world.set(scene, scene_id, World3D.types.Scene, .{});
-
-    // Spawn a new entity
-    const entity = try world.spawnEntity();
-
-    const floor = try world.spawnEntity();
-
-    const light = try world.spawnEntity();
-    try world.set(light, light_id, render.types.Light, .{
-        .color = .fromRgbFloat(1.0, 1.0, 1.0, 1.0),
-        .intensity = 5,
-        .kind = .{ .point = .{ .radius = 10 } },
-    });
-    try world.set(light, pos_id, math.Vec3, .zero);
-    try world.setParent(light, scene);
-
-    // Parent the component under the scene
-    try world.setParent(entity, scene);
-
-    // Scripts
-    {
-        const a = try self.assets.load("asset://scripts/camera.luau");
-        const script = try self.runtime.loadScript(a, .{ .world = w3d_handle });
-        try world.set(camera, script_id, scripting.Script.Instance, script);
-        self.runtime.instantiateEntity(script, camera) catch |e| std.log.err("Failed to instantiate camera script: {t}", .{e});
-    }
-    {
-        const a = try self.assets.load("asset://scripts/floor.luau");
-        const script = try self.runtime.loadScript(a, .{ .world = w3d_handle });
-        try world.set(floor, script_id, scripting.Script.Instance, script);
-        self.runtime.instantiateEntity(script, floor) catch |e| std.log.err("Failed to instantiate floor script: {t}", .{e});
-    }
-
-    // Render at logical size for 3D, while UI renders at pixel size to stay crisp.
-    const view_entity = try ui.world.spawnEntity();
-    try ui.world.set(view_entity, ui.component_ids.render_view, Ui.types.RenderViewOptions, .{ .camera = camera, .scene = scene });
-    try ui.world.set(view_entity, ui.component_ids.position, math.Vec2, .new(0, 0));
-    try ui.world.set(view_entity, ui.component_ids.size, Ui.types.SizeMode, .{ .width = .fill, .height = .fill });
-    try ui.world.setParent(view_entity, (try window.getElement()).entity);
 }
 
 fn getAlloc(self: *Summit, category: []const u8) !std.mem.Allocator {

@@ -45,14 +45,23 @@ pub fn deinit(self: *Runtime) void {
     self.state.deinit();
 }
 
-/// Just runs the given bytecode. Unlike `loadScript` this doesn't register globals nor does it attach engine events.
-pub fn run(self: *Runtime, asset: Assets.AssetHandle) !void {
+/// Just runs the given bytecode. Unlike `loadScript` this doesn't register engine events.
+pub fn run(self: *Runtime, asset: Assets.AssetHandle, globals: anytype) !void {
     const z = PerfCategory.beginZone(@src(), "Run plain script");
     defer PerfCategory.endZone(z);
 
     const bytecode: Assets.types.ScriptBytecode = try asset.cpuGet(.script);
     const l = self.state.newThread();
     l.sandboxThread();
+
+    // Assign globals for this thread.
+    l.pushGlobalTable();
+    const names = comptime @typeInfo(@TypeOf(globals)).@"struct".field_names;
+    inline for (names) |nm| {
+        self.binder.pushValue(l, @field(globals, nm));
+        l.setField(-2, nm);
+    }
+    l.pop(1);
 
     // Dummy script for luaErr. This can be considered a code smell.
     const s: Script = .{ .asset = asset, .ref = zlua.ref_nil, .thread_ref = zlua.ref_nil, .state = l };
@@ -144,7 +153,7 @@ pub fn unloadWorld(self: *Runtime, world_id: u8) void {
 }
 
 /// Globals should be set before calling this.
-pub fn instantiateSystem(self: *Runtime, instance: Script.Instance, world: *Ecs.World) !Ecs.SystemRegistry.SystemHandle {
+pub fn instantiateSystem(self: *Runtime, instance: Script.Instance, world: *Ecs.World) !Ecs.SystemRegistry.SystemId {
     const script = try self.getScript(instance);
     const l = script.state;
 

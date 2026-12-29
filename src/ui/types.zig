@@ -9,8 +9,8 @@ const text = @import("text.zig");
 const Ui = @import("Ui.zig");
 
 pub const RenderViewOptions = struct {
-    camera: Ecs.Entity,
-    scene: Ecs.Entity,
+    camera: Ecs.Entity = .invalid,
+    scene: Ecs.Entity = .invalid,
     /// If null, uses the size of the entity.
     /// If the entity has the same size as the window,
     /// it renders straight to the swapchain, which is ideal for performance.

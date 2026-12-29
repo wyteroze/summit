@@ -152,12 +152,13 @@ pub fn registerSystem(
     event: ?SystemRegistry.SystemEventFn,
     event_mask: Ecs.EventCallback.Set,
     ctx: *anyopaque,
-) !SystemRegistry.SystemHandle {
+) !SystemRegistry.SystemId {
     for (sys_query) |id| _ = try self.checkComponent(id);
     return self.systems.register(self, sys_query, init_fn, update_fn, deinit_fn, event, event_mask, ctx);
 }
 
-pub fn unregisterSystem(self: *World, handle: SystemRegistry.SystemHandle) !void {
+pub fn unregisterSystem(self: *World, handle: SystemRegistry.SystemId) !void {
+    try ensureBelongsToMe(self, handle);
     try self.systems.unregister(handle);
 }
 
@@ -166,16 +167,18 @@ pub fn update(self: *World, dt: f32) void {
     Summit.singleton().runtime.updateScripts(self, dt);
 }
 
-fn ensureBelongsToMe(self: *World, entityOrComponent: anytype) !void {
+// Works for `Entity`, `ComponentId`, and `SystemId` (aka, anything with `world_id` field)
+fn ensureBelongsToMe(self: *World, object: anytype) !void {
     // This is exceptionally rare and should never happen, but these are user-controlled
     // and we need to be safe.
-    const T = @TypeOf(entityOrComponent);
-    if (entityOrComponent.world_id != self.id) {
+    const T = @TypeOf(object);
+    if (object.world_id != self.id) {
         @branchHint(.cold);
 
         switch (T) {
             Entity => return error.EntityBelongsToOtherWorld,
             ComponentId => return error.ComponentBelongsToOtherWorld,
+            SystemRegistry.SystemId => return error.SystemBelongsToOtherWorld,
             else => @compileError("Invalid type passed to ensureBelongsToMe: " ++ @typeName(T)),
         }
     }
@@ -424,11 +427,15 @@ pub fn queryUnchecked(self: *World, required: []const ComponentId) Query {
     return .init(self, required);
 }
 
+pub fn getHandle(self: *World) WorldHandle {
+    return .{ .id = self.id };
+}
+
 pub fn format(
-    _: *const @This(),
+    self: *const @This(),
     writer: *std.Io.Writer,
 ) std.Io.Writer.Error!void {
-    try writer.print("World", .{});
+    try writer.print("World {d}", .{self.id});
 }
 
 const bind = @import("../scripting/bind/bind.zig");
@@ -436,6 +443,8 @@ const bind = @import("../scripting/bind/bind.zig");
 /// because it can't (and shouldn't) work on a level as low as we do. Engine consumers
 /// should always use a `*World` directly, while Lua uses this `WorldHandle`.
 pub const WorldHandle = struct {
+    const Assets = @import("../assets/Assets.zig");
+    const World3D = @import("../world3d/World3D.zig");
     id: u8,
 
     fn getEcs() *Ecs {
@@ -450,15 +459,27 @@ pub const WorldHandle = struct {
         return self.id == other.id;
     }
 
-    pub fn registerComponent(self: WorldHandle, name: []const u8) !void {
+    pub fn registerComponent(self: WorldHandle, name: []const u8) !ComponentId {
         const w = getEcs().getWorld(self.id) catch return error.InvalidHandle;
-        // Lua doesn't really have anything to do with component ids yet, just discard the result.
-        _ = try w.registerLuaComponent(name);
+        return w.registerLuaComponent(name);
+    }
+
+    pub fn registerSystem(self: WorldHandle, asset: Assets.AssetHandle) !SystemRegistry.SystemId {
+        const w = getEcs().getWorld(self.id) catch return error.InvalidHandle;
+        const r = &Summit.singleton().runtime;
+
+        const world_3d = &Summit.singleton().world_3d;
+        const inst = try if (w.id == world_3d.world.id)
+            r.loadScript(asset, .{ .world = world_3d.getHandle() })
+        else
+            r.loadScript(asset, .{ .world = w.getHandle() });
+
+        return r.instantiateSystem(inst, w);
     }
 
     pub fn spawnEntity(self: WorldHandle) !Entity {
         const w = getEcs().getWorld(self.id) catch return error.InvalidHandle;
-        return try w.spawnEntity();
+        return w.spawnEntity();
     }
 
     // TODO: unregisterComponent()
@@ -467,6 +488,7 @@ pub const WorldHandle = struct {
         .alive = bind.func("isAlive", WorldHandle.isAlive),
         .methods = &.{
             bind.func("registerComponent", WorldHandle.registerComponent),
+            bind.func("registerSystem", WorldHandle.registerSystem),
             bind.func("spawnEntity", WorldHandle.spawnEntity),
         },
         .ops = .{

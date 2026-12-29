@@ -93,7 +93,7 @@ pub fn deinit(self: *World3D) void {
     self.physics.deinit();
 }
 
-pub fn asHandle(self: *const World3D) Handle {
+pub fn getHandle(self: *const World3D) Handle {
     return .{ .id = self.world.id };
 }
 
@@ -184,6 +184,9 @@ pub const Handle = struct {
 pub const api = bind.module("world3d", .{
     .members = &.{
         Handle.sub_api,
+        // I don't like Lua having the concept of handles, but right now it just needs a way
+        // to access World3D even when it doesn't have the global set.
+        bind.func("getHandle", getHandle),
         bind.record(types.Collider, .{}),
         bind.record(types.RigidBody, .{}),
         bind.record(types.Axes, .{}).doc(.{
@@ -191,6 +194,10 @@ pub const api = bind.module("world3d", .{
         }),
         bind.record(types.LockedAxes, .{}),
         bind.record(types.PhysicsMaterial, .{}),
+        bind.record(Audio.types.AudioListener, .{}),
+        bind.record(types.Camera, .{}),
+        bind.record(render.types.Light, .{}),
+        bind.record(types.Scene, .{}),
         // bind.record(Physics.RaycastOptions, .{}),
     },
 });

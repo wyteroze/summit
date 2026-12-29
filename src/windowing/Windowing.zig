@@ -170,6 +170,12 @@ pub const api = bind.module("windowing", .{
     .members = &.{
         Window.WindowHandle.sub_api,
         bind.func("createWindow", Windowing.createWindow),
+        bind.func("setMainWindow", struct {
+            fn c(self: *Windowing, win: ?Windowing.WindowHandle) !void {
+                if (win) |w| if (!w.isAlive()) return error.InvalidHandle;
+                self.main_window = win;
+            }
+        }.c),
         bind.readonly("mainWindow", struct {
             fn c(self: *Windowing) ?Window.WindowHandle {
                 return self.main_window;

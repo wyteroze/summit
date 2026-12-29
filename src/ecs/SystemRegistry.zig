@@ -9,13 +9,9 @@ pub const SystemInitFn = *const fn (world: *World, ctx: *anyopaque) void;
 pub const SystemUpdateFn = *const fn (entity: Entity, dt: f32, ctx: *anyopaque) void;
 pub const SystemDeinitFn = *const fn (ctx: *anyopaque) void;
 pub const SystemEventFn = *const fn (entity: Entity, evt: Ecs.EventCallback, ctx: *anyopaque) void;
-pub const SystemHandle = struct {
-    registry: *SystemRegistry,
-    id: u64,
-
-    pub fn unregister(self: SystemHandle) !void {
-        try self.registry.unregister(self);
-    }
+pub const SystemId = packed struct {
+    value: u24,
+    world_id: u8,
 };
 
 pub const SystemEntry = struct {
@@ -30,11 +26,10 @@ pub const SystemEntry = struct {
 
 const SystemRegistry = @This();
 allocator: std.mem.Allocator,
-systems: std.AutoHashMap(u64, SystemEntry),
-// TODO: Reaching this limit is unlikely in the first place
-// but we need some sort of reusable "resource table" concept
+systems: std.AutoHashMap(u24, SystemEntry),
+// TODO: We need some sort of reusable "resource table" concept
 // instead of having to do stuff like this all across the codebase.
-next_id: u64 = 0,
+next_id: u24 = 0,
 
 pub fn init(allocator: std.mem.Allocator) SystemRegistry {
     return .{ .allocator = allocator, .systems = .init(allocator) };
@@ -59,7 +54,7 @@ pub fn register(
     event: ?SystemEventFn,
     event_mask: Ecs.EventCallback.Set,
     ctx: *anyopaque,
-) !SystemHandle {
+) !SystemId {
     const id = self.next_id;
     self.next_id +%= 1;
 
@@ -75,11 +70,11 @@ pub fn register(
     });
 
     if (init_fn) |func| func(world, ctx);
-    return .{ .registry = self, .id = id };
+    return .{ .value = id, .world_id = world.id };
 }
 
-pub fn unregister(self: *SystemRegistry, handle: SystemHandle) !void {
-    if (self.systems.fetchRemove(handle.id)) |entry| {
+pub fn unregister(self: *SystemRegistry, id: SystemId) !void {
+    if (self.systems.fetchRemove(id.value)) |entry| {
         const sys = &entry.value;
         if (sys.deinit) |d| d(sys.ctx);
         self.allocator.free(sys.query);
