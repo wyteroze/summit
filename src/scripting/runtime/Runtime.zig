@@ -45,6 +45,24 @@ pub fn deinit(self: *Runtime) void {
     self.state.deinit();
 }
 
+/// Just runs the given bytecode. Unlike `loadScript` this doesn't register globals nor does it attach engine events.
+pub fn run(self: *Runtime, asset: Assets.AssetHandle) !void {
+    const z = PerfCategory.beginZone(@src(), "Run plain script");
+    defer PerfCategory.endZone(z);
+
+    const bytecode: Assets.types.ScriptBytecode = try asset.cpuGet(.script);
+    const l = self.state.newThread();
+    l.sandboxThread();
+
+    // Dummy script for luaErr. This can be considered a code smell.
+    const s: Script = .{ .asset = asset, .ref = zlua.ref_nil, .thread_ref = zlua.ref_nil, .state = l };
+    try l.loadBytecode(bytecode.chunk_name, bytecode.bytes);
+    l.protectedCall(.{ .results = 1 }) catch {
+        luaErr(&s);
+        return error.ScriptInitFailed;
+    };
+}
+
 pub fn loadScript(self: *Runtime, asset: Assets.AssetHandle, globals: anytype) !Script.Instance {
     const z = PerfCategory.beginZone(@src(), "Load script");
     defer PerfCategory.endZone(z);

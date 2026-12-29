@@ -208,6 +208,15 @@ pub fn init(self: *Summit, p_init: std.process.Init) !void {
     // We don't need the connection, we don't disconnect the event during engine lifetime.
     _ = try self.platform.platform_event.connect(onPlatformEvent, self);
 
+    if (self.manifest.runtime.init) |path| {
+        const s = self.assets.load(path) catch |e| {
+            std.log.err("Failed to load script: {t}", .{e});
+            return e;
+        };
+
+        // The actually relevant error already gets logged.
+        try self.runtime.run(s);
+    }
     try self.setupTestScene();
     self.last_frame = std.Io.Clock.awake.now(self.io);
 }
