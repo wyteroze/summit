@@ -2,7 +2,7 @@
 
 const std = @import("std");
 const Filesystem = @import("../filesystem/Filesystem.zig");
-const Package = @import("Package.zig");
+pub const Package = @import("Package.zig");
 
 const Packages = @This();
 allocator: std.mem.Allocator,

@@ -1,3 +1,8 @@
 [project]
 name = "example"
-package = "net.wyteroze.summit-example"
+package = "net.wyteroze.example"
+
+[dependencies]
+
+[runtime]
+init = "asset://init.luau"

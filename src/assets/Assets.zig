@@ -176,6 +176,7 @@ pub fn load(self: *Assets, uri: []const u8) !AssetHandle {
         return .{ .id = id };
     };
 
+    std.log.debug("Loading asset '{s}'", .{uri});
     const bytes = try self.filesystem.read(self.allocator, uri);
     defer self.allocator.free(bytes);
 

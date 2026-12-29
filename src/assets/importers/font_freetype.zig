@@ -18,7 +18,6 @@ const default_char_range = blk: {
     break :blk range;
 };
 
-// Not this one though.
 const sdf_spread: c_int = 8;
 
 pub fn importFont(allocator: std.mem.Allocator, location: ImportLocation, options: ImportOptions) !types.Font {

@@ -31,12 +31,31 @@ pub fn singleton() *Summit {
     return instantiated;
 }
 
+// TODO: This is editor-territory stuff, it should be moved there when possible.
+pub const Dependency = union(enum) {
+    path: []const u8,
+    // Fetching packages isn't possible yet.
+    // version: []const u8,
+};
+
+pub const ProjectManifest = struct {
+    project: struct {
+        name: []const u8,
+        package: []const u8,
+    },
+    dependencies: ?toml.HashMap(Dependency) = null,
+    runtime: struct {
+        init: ?[]const u8 = null,
+    },
+};
+
 const Summit = @This();
 io: std.Io,
 allocator: std.mem.Allocator,
 
 running: bool,
 last_frame: std.Io.Timestamp,
+manifest: ProjectManifest,
 
 gpu_device: gpu.GpuDevice,
 
@@ -69,19 +88,65 @@ pub fn init(self: *Summit, p_init: std.process.Init) !void {
     const io = p_init.io;
     self.io = io;
 
-    var project_path: ?[]const u8 = null;
-    const args = try p_init.minimal.args.toSlice(p_init.arena.allocator());
-    for (args) |a| {
-        if (std.mem.find(u8, a, "--project=") != null) {
-            project_path = std.mem.trimStart(u8, a, "--project=");
+    // TODO: This stuff should be moved to the editor. Runtime shouldn't have to do all this stuff.
+    var project_path: []const u8 = undefined;
+    const arena = p_init.arena.allocator();
+    var args = try p_init.minimal.args.iterateAllocator(arena);
+    var found: bool = false;
+    while (args.next()) |a| {
+        if (std.mem.eql(u8, "--project", a)) {
+            const p = args.next() orelse {
+                std.log.err("Please provide the project path, like '--project myproject/`", .{});
+                return error.InvalidProjectPathArgument;
+            };
+
+            project_path = try arena.dupe(u8, p);
+            found = true;
             break;
         }
     }
+    if (!found) {
+        std.log.err("Please provide a project path, like '--project myproject/'", .{});
+        return error.ProjectPathNotProvided;
+    }
 
-    self.os = try .init(p_init, "net.wyteroze.summit");
+    const manifest_path = try arena.print("{s}/Summit.toml", .{project_path});
+    // Ensure it eixsts
+    std.Io.Dir.cwd().access(io, manifest_path, .{}) catch |err| switch (err) {
+        error.FileNotFound => {
+            std.log.err("Manifest path not found; Summit.toml should exist under {s}", .{project_path});
+            return err;
+        },
+        else => return err,
+    };
+
+    // Parse manifest
+    var parser: toml.Parser(ProjectManifest) = .init(arena);
+    parser.options.disallow_unknown_fields = true;
+
+    const result = parser.parseFile(io, manifest_path) catch |err| {
+        if (parser.error_info) |info| switch (info) {
+            .parse => |pos| std.log.err("{s}: {t} at line {d}, position {d}", .{
+                manifest_path, err, pos.line, pos.pos,
+            }),
+            .struct_mapping => |path| std.log.err("{s}: {t} in field '{s}'", .{
+                manifest_path, err, try std.mem.join(arena, ".", path),
+            }),
+            .unknown_fields => |unknown| for (unknown.keys) |key| {
+                std.log.err("{s}: unknown key '{s}' in table '{s}'", .{
+                    manifest_path, key, try std.mem.join(arena, ".", unknown.path),
+                });
+            },
+        };
+        return err;
+    };
+    self.manifest = result.value;
+
+    // Start initializing subsystems
+    self.os = try .init(p_init, self.manifest.project.package);
     self.filesystem = .init(try self.getAlloc("Filesystem"));
     errdefer self.filesystem.deinit();
-    try self.registerDefaultMounts(project_path.?);
+    try self.registerDefaultMounts(project_path);
 
     self.perf.init(io, try self.getAlloc("Perf"), &self.filesystem);
     errdefer self.perf.deinit();
@@ -92,7 +157,6 @@ pub fn init(self: *Summit, p_init: std.process.Init) !void {
     try self.platform.init(try self.getAlloc("Platform"), .initSdl());
     errdefer self.platform.deinit();
 
-    self.ecs = undefined;
     try self.ecs.init(try self.getAlloc("Ecs"));
     errdefer self.ecs.deinit();
 

@@ -10,7 +10,6 @@ function cube.init(entity: Entity)
 end
 
 function cube.update(entity: Entity, dt: number)
-	print("update")
 	gizmos.box(entity.Position, Vec3.one, entity.Rotation, COLOR_MAGENTA)
 end
 

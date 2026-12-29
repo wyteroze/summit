@@ -102,6 +102,10 @@ pub fn getRootAllocatorInfo(self: *Memory) MemoryCategoryInfo {
     return .{ .bytes_allocated = self.root.bytes_allocated, .bytes_freed = self.root.bytes_freed };
 }
 
+pub fn getRootAllocator(self: *Memory) std.mem.Allocator {
+    return self.root.allocator();
+}
+
 pub fn pushMemoryPool(_: *Memory) MemoryPool {
     return .{ .ptr = objc.objc_autoreleasePoolPush() };
 }

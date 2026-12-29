@@ -29,14 +29,14 @@ function spin.init()
 	sensor:addComponent("Scale", Vec3.new(10, 1, 10))
 	sensor:addComponent("Collider", { sensor = true })
 
-	ui.createElement({
-		color = Color.new(0.2, 0.4, 0.6),
-		text = {
-			font = assets.load("asset://fonts/JetBrains-Mono.ttf"),
-			content = "yooo",
-			color = Color.new(0.6, 0.4, 0.2),
-		},
-	})
+	-- 	ui.createElement({
+	-- 		color = Color.new(0.2, 0.4, 0.6),
+	-- 		text = {
+	-- 			font = assets.load("asset://fonts/JetBrains-Mono.ttf"),
+	-- 			content = "yooo",
+	-- 			color = Color.new(0.6, 0.4, 0.2),
+	-- 		},
+	-- 	})
 end
 
 function spin.update(entity: Entity, dt: number)
