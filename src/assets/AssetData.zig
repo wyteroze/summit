@@ -103,41 +103,39 @@ pub const GpuAssetData = union(AssetType) {
     script: noreturn,
 
     pub fn fromCpuData(from: CpuAssetData, name: []const u8, allocator: std.mem.Allocator, gpu_device: *gpu.GpuDevice, opts: Assets.UploadOptions) !GpuAssetData {
+        var arena_allocator: std.heap.ArenaAllocator = .init(allocator);
+        defer arena_allocator.deinit();
+        const arena = arena_allocator.allocator();
+
         switch (from) {
             .mesh => |m| {
-                const vbuf_name = try std.mem.concatWithSentinel(allocator, u8, &.{ "'", name, "'", " Vertex Buffer" }, 0);
-                const ibuf_name = try std.mem.concatWithSentinel(allocator, u8, &.{ "'", name, "'", " Index Buffer" }, 0);
-                defer allocator.free(vbuf_name);
-                defer allocator.free(ibuf_name);
+                const vbuf_name = try arena.printSentinel("'{s}' Vertex buffer", .{name}, 0);
+                const ibuf_name = try arena.printSentinel("'{s}' Index buffer", .{name}, 0);
 
                 return .{ .mesh = .{
-                    .vertex_buffer = try gpu_device.createBuffer(.{ .name = vbuf_name, .type = .vertex, .data = std.mem.sliceAsBytes(m.vertices) }),
-                    .index_buffer = try gpu_device.createBuffer(.{ .name = ibuf_name, .type = .index, .data = std.mem.sliceAsBytes(m.indices) }),
+                    .vertex_buffer = try gpu_device.createBuffer(.{ .name = vbuf_name, .type = .vertex, .data = @ptrCast(m.vertices) }),
+                    .index_buffer = try gpu_device.createBuffer(.{ .name = ibuf_name, .type = .index, .data = @ptrCast(m.indices) }),
                     .vertex_count = @intCast(m.vertices.len),
                     .index_count = @intCast(m.indices.len),
                 } };
             },
             .image => |i| {
                 const is_cube = opts.image.dimension == .cube;
-                if (is_cube and @as(u64, i.height) != @as(u64, i.width) * 6)
+                if (is_cube and i.height != i.width * 6)
                     return error.InvalidCubemapStrip;
 
-                const img_name = try std.mem.concatWithSentinel(allocator, u8, &.{ "'", name, "'", " Image" }, 0);
-                defer allocator.free(img_name);
-
+                const img_name = try arena.printSentinel("'{s}' Image", .{name}, 0);
                 return .{ .image = try gpu_device.createImage(.{
                     .name = img_name,
                     .width = @intCast(i.width),
                     .height = @intCast(if (is_cube) i.width else i.height),
-                    .data = std.mem.sliceAsBytes(i.data),
+                    .data = i.data,
                     .format = i.format,
                     .dimension = opts.image.dimension,
                 }) };
             },
             .font => |f| {
-                const font_name = try std.mem.concatWithSentinel(allocator, u8, &.{ "'", name, "'", " Font" }, 0);
-                defer allocator.free(font_name);
-
+                const font_name = try arena.printSentinel("'{s}' Font", .{name}, 0);
                 return .{ .font = try .bake(allocator, font_name, gpu_device, f) };
             },
 
