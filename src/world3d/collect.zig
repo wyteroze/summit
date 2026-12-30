@@ -85,9 +85,9 @@ pub fn objects(self: *World3D, allocator: std.mem.Allocator, defaults: Defaults)
 
         // This is so that if you have an image with no mesh, it's like a 2d plane in 3d space.
         // Could probably be convenient for 2D games, idk
-        const mesh_data = if (mesh) |m| m.ensureGpuGet(.mesh, .{}) catch continue else defaults.quad;
+        const mesh_data = if (mesh) |m| m.ensureGpuGet(.mesh) catch continue else defaults.quad;
         // Mesh with no image = plain white
-        const image_data = if (image) |i| i.ensureGpuGet(.image, .{}) catch continue else defaults.image;
+        const image_data = if (image) |i| i.ensureGpuGet(.{ .image = .{} }) catch continue else defaults.image;
 
         const rot = quatOr(w, entity, cids.rotation, .identity);
         const pos = vec3Or(w, entity, cids.position, .zero);

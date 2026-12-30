@@ -173,11 +173,7 @@ pub fn init(self: *Summit, p_init: std.process.Init) !void {
     self.assets = try .init(try self.getAlloc("Assets"), io, &self.gpu_device, &self.filesystem);
     errdefer self.assets.deinit();
 
-    // Skybox
-    const skybox_cubemap = try self.assets.load("asset://images/skybox_island.png");
-    try skybox_cubemap.upload(.{ .is_cubemap = true });
-
-    self.renderer = try .init(try self.getAlloc("Renderer"), &self.gpu_device, try skybox_cubemap.gpuGet(.image));
+    self.renderer = try .init(try self.getAlloc("Renderer"), &self.gpu_device);
     errdefer self.renderer.deinit();
     self.gizmos = .init(try self.getAlloc("Renderer.Gizmos"));
     errdefer self.gizmos.deinit();

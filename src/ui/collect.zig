@@ -29,7 +29,7 @@ pub fn items(
             .fromRgbFloat(1.0, 1.0, 1.0, 0.0);
 
         const texture = if (image) |i| blk: {
-            break :blk ((i.source orelse break :blk null).ensureGpuGet(.image, .{}) catch break :blk null).handle;
+            break :blk ((i.source orelse break :blk null).ensureGpuGet(.{ .image = .{} }) catch break :blk null).handle;
         } else null;
         const uv_pos: math.Vec2 = if (image) |i| i.crop.min else .zero;
         const uv_size: math.Vec2 = if (image) |i| i.crop.max.sub(i.crop.min) else .one;
@@ -61,7 +61,7 @@ pub fn items(
 
         if (ui.world.getComponentUnchecked(entity, cids.text, types.Text)) |txt| {
             if (ui.world.getComponentUnchecked(entity, cids.computed_text_layout, types.ComputedTextLayout)) |ct| {
-                if (txt.font) |f| if (f.ensureGpuGet(.font, .{}) catch null) |atlas| {
+                if (txt.font) |f| if (f.ensureGpuGet(.font) catch null) |atlas| {
                     for (ct.quads) |quad| {
                         items_list.append(allocator, .{ .quad = .{
                             .pos = quad.pos,

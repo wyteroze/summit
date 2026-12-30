@@ -80,6 +80,7 @@ pub const RenderScene = struct {
     ambient: core.Color = .fromRgbFloat(0.1, 0.1, 0.1, 1.0),
     gizmo_tested: []const Gizmos.Vertex = &.{},
     gizmo_overlay: []const Gizmos.Vertex = &.{},
+    skybox: ?gpu.types.ImageHandle = null,
 };
 
 pub const RenderFrame = struct {

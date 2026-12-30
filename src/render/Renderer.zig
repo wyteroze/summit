@@ -36,7 +36,7 @@ lights_ssbo: gpu.GpuDevice.GpuBuffer,
 render_views: std.AutoHashMap(u64, RenderView),
 windows: std.AutoHashMap(u64, types.RenderWindow),
 
-pub fn init(allocator: std.mem.Allocator, gpu_device: *gpu.GpuDevice, skybox_cubemap: gpu.GpuDevice.GpuImage) !Renderer {
+pub fn init(allocator: std.mem.Allocator, gpu_device: *gpu.GpuDevice) !Renderer {
     var scene_graph: RenderGraph = .init(allocator);
     errdefer scene_graph.deinit();
     var ui_graph: RenderGraph = .init(allocator);
@@ -50,7 +50,7 @@ pub fn init(allocator: std.mem.Allocator, gpu_device: *gpu.GpuDevice, skybox_cub
     const skybox_shader = try gpu_device.createShader(gpu.shaders.skyboxShaderDesc());
     const skybox_pass = try allocator.create(pass.SkyboxPass);
     errdefer allocator.destroy(skybox_pass);
-    skybox_pass.* = try .init(gpu_device, skybox_shader, skybox_cubemap);
+    skybox_pass.* = try .init(gpu_device, skybox_shader);
 
     const light_cull_shader = try gpu_device.createShader(gpu.shaders.lightCullShaderDesc());
     const light_cull_pass = try allocator.create(pass.LightCullPass);
@@ -176,15 +176,16 @@ pub fn render(self: *Renderer, views: []const types.RenderViewRequest, windows: 
 
         const rv = self.getView(req.render_view_id) orelse continue;
 
-        self.scene_graph.resources.map.clearRetainingCapacity();
-        try self.scene_graph.resources.put(resource.lights_buffer, .{ .storage_buffer = self.lights_ssbo.handle });
-        try self.scene_graph.resources.put(resource.depth_buffer, .{ .depth_target = rv.depth.depthTarget().? });
-        try self.scene_graph.resources.put(resource.depth_texture, .{ .image = rv.depth.handle });
-        try self.scene_graph.resources.put(resource.color_target, .{ .render_target = rv.target.renderTarget().? });
-        try self.scene_graph.resources.put(resource.light_grid, .{ .storage_buffer = rv.light_grid.handle });
-        try self.scene_graph.resources.put(resource.light_index_list, .{ .storage_buffer = rv.light_index_list.handle });
-        try self.scene_graph.resources.put(resource.default_image, .{ .image = self.default_image.handle });
-        try self.scene_graph.resources.put(resource.default_sampler, .{ .sampler = self.default_sampler.handle });
+        const resources = &self.scene_graph.resources;
+        resources.map.clearRetainingCapacity();
+        try resources.put(resource.lights_buffer, .{ .storage_buffer = self.lights_ssbo.handle });
+        try resources.put(resource.depth_buffer, .{ .depth_target = rv.depth.depthTarget().? });
+        try resources.put(resource.depth_texture, .{ .image = rv.depth.handle });
+        try resources.put(resource.color_target, .{ .render_target = rv.target.renderTarget().? });
+        try resources.put(resource.light_grid, .{ .storage_buffer = rv.light_grid.handle });
+        try resources.put(resource.light_index_list, .{ .storage_buffer = rv.light_index_list.handle });
+        try resources.put(resource.default_image, .{ .image = self.default_image.handle });
+        try resources.put(resource.default_sampler, .{ .sampler = self.default_sampler.handle });
 
         const ctx: pass.PassContext = .{
             .device = self.gpu_device,

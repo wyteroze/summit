@@ -16,10 +16,35 @@ pub const Mesh = struct {
 };
 
 pub const Image = struct {
+    pub const Format = gpu.types.PixelFormat;
+
     width: usize,
     height: usize,
     format: gpu.types.PixelFormat,
-    data: []const u8,
+    data: []u8,
+
+    pub fn bytesPerPixel(self: Image) !usize {
+        return switch (self.format) {
+            .rgba8, .bgra8, .d24_s8, .d32 => 4,
+            .rgba16f => 8,
+            else => error.UnsupportedImageFormat,
+        };
+    }
+
+    pub fn blit(dst: Image, src: Image, src_x: usize, src_y: usize, w: usize, h: usize, dst_x: usize, dst_y: usize) !void {
+        if (dst.format != src.format) return error.FormatMismatch;
+        if (dst.data.ptr == src.data.ptr) return error.SameImage;
+        if (src_x + w > src.width or src_y + h > src.height or
+            dst_x + w > dst.width or dst_y + h > dst.height) return error.OutOfBounds;
+
+        const bpp = try src.bytesPerPixel();
+        const row_bytes = w * bpp;
+        for (0..h) |y| {
+            const s = ((src_y + y) * src.width + src_x) * bpp;
+            const d = ((dst_y + y) * dst.width + dst_x) * bpp;
+            @memcpy(dst.data[d..][0..row_bytes], src.data[s..][0..row_bytes]);
+        }
+    }
 
     pub fn bytes(self: *const Image, comptime T: type) []T {
         return std.mem.bytesAsSlice(T, self.data);

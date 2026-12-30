@@ -16,9 +16,8 @@ pipeline: gpu.GpuDevice.GpuPipeline,
 shader: gpu.GpuDevice.GpuShader,
 sampler: gpu.GpuDevice.GpuSampler,
 view_ubo: gpu.GpuDevice.GpuBuffer,
-cubemap: gpu.GpuDevice.GpuImage,
 
-pub fn init(device: *gpu.GpuDevice, shader: gpu.GpuDevice.GpuShader, cubemap: gpu.GpuDevice.GpuImage) !SkyboxPass {
+pub fn init(device: *gpu.GpuDevice, shader: gpu.GpuDevice.GpuShader) !SkyboxPass {
     const pipeline = try device.createPipeline(.{
         .name = "Skybox pipeline",
         .shader = shader.handle,
@@ -27,20 +26,16 @@ pub fn init(device: *gpu.GpuDevice, shader: gpu.GpuDevice.GpuShader, cubemap: gp
         .resources = skybox_shader.resources,
     });
 
-    const sampler = try device.createSampler(.{});
-    cubemap.setSampler(sampler);
-
     return .{
         .pipeline = pipeline,
         .shader = shader,
-        .sampler = sampler,
+        .sampler = try device.createSampler(.{}),
         .view_ubo = try device.createBuffer(.{
             .name = "Skybox view uniforms",
             .type = .uniform,
             .usage = .dynamic,
             .size = @sizeOf(math.Mat4),
         }),
-        .cubemap = cubemap,
     };
 }
 
@@ -55,6 +50,8 @@ pub fn deinit(self: *SkyboxPass, allocator: std.mem.Allocator) void {
 fn execute(self: *SkyboxPass, ctx: pass.PassContext) void {
     const z = PerfCategory.beginZone(@src(), "Execute");
     defer PerfCategory.endZone(z);
+
+    const img = ctx.scene.skybox orelse return;
 
     const depth_handle = ctx.resources.get(resource.depth_buffer, .depth_target) orelse @panic("depth_buffer resource missing!");
     const color_handle = ctx.resources.get(resource.color_target, .render_target);
@@ -76,11 +73,14 @@ fn execute(self: *SkyboxPass, ctx: pass.PassContext) void {
     const inv_view_proj = inv_view.mul(inv_proj);
     self.view_ubo.update(std.mem.asBytes(&inv_view_proj)) catch |e| std.log.err("{t}", .{e});
 
+    const tex: gpu.GpuDevice.GpuImage = .{ .handle = img, .backend = ctx.device.backend, .width = undefined, .height = undefined };
+    tex.setSampler(.{ .handle = self.sampler.handle, .backend = ctx.device.backend });
+
     self.pipeline.apply();
     self.pipeline.applyBindings(.{
         .resources = &.{
             .{ .name = "vsParams", .handle = .{ .uniform_buffer = self.view_ubo.handle } },
-            .{ .name = "skyboxTexture", .handle = .{ .texture = self.cubemap.handle } },
+            .{ .name = "skyboxTexture", .handle = .{ .texture = img } },
         },
     }) catch |e| std.log.err("Failed to apply pipeline bindings: {t}", .{e});
     self.pipeline.draw(0, 3, 1);

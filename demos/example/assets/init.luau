@@ -5,6 +5,8 @@ const windowing = require("@windowing")
 const ui = require("@ui")
 const assets = require("@assets")
 
+const image_util = require("./modules/image_util")
+
 -- Create window
 const window = windowing.createWindow({ title = "summit", size = Vec2.new(1280, 720) })
 windowing.setMainWindow(window)
@@ -12,7 +14,13 @@ window:Focus()
 
 -- Create a scene inside the world
 const scene = world3d:spawnEntity()
-scene:addComponent("Scene", {})
+-- stylua wtf is this formatting??
+scene:addComponent(
+	"Scene",
+	{ environment = {
+		skybox = image_util.cubemapFromCross("asset://images/skybox_island.png"),
+	} }
+)
 
 world3d:registerSystem(assets.load("asset://systems/fly_cam.luau"))
 world3d:registerSystem(assets.load("asset://systems/spin.luau"))

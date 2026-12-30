@@ -14,6 +14,7 @@ pub const DepthTargetHandle = *opaque {};
 pub const BufferUsage = enum { default, immutable, dynamic, stream, readback };
 pub const BufferType = enum { vertex, index, uniform, storage };
 pub const ComparisonFunc = enum { less, less_equal, greater, greater_equal, always, never, equal, not_equal };
+pub const Dimension = enum { @"2d", cube };
 
 pub const PixelFormat = enum {
     /// 4 channels, 8 bits each, 32 total.

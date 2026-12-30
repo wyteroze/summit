@@ -43,7 +43,7 @@ pub const ImageDesc = struct {
     height: u32,
     format: types.PixelFormat,
     data: ?[]const u8 = null,
-    is_cubemap: bool = false,
+    dimension: types.Dimension = .@"2d",
     is_render_target: bool = false,
     sampler: ?types.SamplerHandle = null,
 };

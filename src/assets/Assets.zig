@@ -4,118 +4,21 @@ const std = @import("std");
 const gpu = @import("../gpu/gpu.zig");
 const Filesystem = @import("../filesystem/Filesystem.zig");
 const bind = @import("../scripting/bind/bind.zig");
-const render = @import("../render/render.zig");
-const Uri = @import("../core/Uri.zig");
 const Perf = @import("../perf/Perf.zig");
-const Summit = @import("root").Summit;
+
+pub const ImageAsset = @import("ImageAsset.zig");
+pub const AssetHandle = @import("AssetHandle.zig");
 pub const AssetData = @import("AssetData.zig");
 pub const types = @import("types.zig");
 
 const purge_rate: std.Io.Duration = .fromMilliseconds(500);
 
-pub const UploadContext = struct {
-    /// For images only
-    is_cubemap: bool = false,
-};
-
-pub const AssetHandle = struct {
-    id: u64,
-
-    fn getAssets() *Assets {
-        return &Summit.singleton().assets;
-    }
-
-    pub fn hasCpuData(self: AssetHandle) bool {
-        return if (getAssets().getCpuData(self.id)) |_| true else |_| false;
-    }
-
-    pub fn hasGpuData(self: AssetHandle) bool {
-        return if (getAssets().getGpuData(self.id)) |_| true else |_| false;
-    }
-
-    // handling functions for these errors at every call site would be
-    // annoying, it's better to handle it here instead of bubbling it up to the caller
-    pub fn cpuClone(self: AssetHandle) AssetHandle {
-        getAssets().cpuRef(self.id) catch {
-            std.log.warn("attempt to clone cpu data when none exists", .{});
-        };
-        return self;
-    }
-
-    pub fn cpuRelease(self: AssetHandle) void {
-        getAssets().cpuDeref(self.id) catch {
-            std.log.warn("attempt to release cpu data when none exists", .{});
-        };
-    }
-
-    pub fn gpuClone(self: AssetHandle) AssetHandle {
-        getAssets().gpuRef(self.id) catch {
-            std.log.warn("attempt to clone gpu data when none exists", .{});
-        };
-        return self;
-    }
-
-    pub fn gpuRelease(self: AssetHandle) void {
-        getAssets().gpuDeref(self.id) catch {
-            std.log.warn("attempt to release gpu data when none exists", .{});
-        };
-    }
-
-    pub fn cpuGet(self: AssetHandle, comptime asset_type: AssetData.AssetType) !switch (asset_type) {
-        .mesh => types.Mesh,
-        .image => types.Image,
-        .font => types.Font,
-        .audio => types.AudioStream,
-        .script => types.ScriptBytecode,
-    } {
-        const data = try getAssets().getCpuData(self.id);
-        const a_type = @as(AssetData.AssetType, data);
-        if (a_type != asset_type) return error.WrongAssetKind;
-
-        return @field(data, @tagName(asset_type));
-    }
-
-    pub fn gpuGet(self: AssetHandle, comptime asset_type: AssetData.AssetType) !switch (asset_type) {
-        .mesh => gpu.types.GpuMesh,
-        .image => gpu.GpuDevice.GpuImage,
-        .font => render.text.FontAtlas,
-        else => unreachable,
-    } {
-        const data = try getAssets().getGpuData(self.id);
-        const a_type = @as(AssetData.AssetType, data);
-        if (a_type != asset_type) return error.WrongAssetKind;
-        if (!a_type.uploadable()) return error.UnuploadableAssetKind;
-
-        return @field(data, @tagName(asset_type));
-    }
-
-    pub fn ensureGpuGet(self: AssetHandle, comptime asset_type: AssetData.AssetType, upload_ctx: UploadContext) !switch (asset_type) {
-        .mesh => gpu.types.GpuMesh,
-        .image => gpu.GpuDevice.GpuImage,
-        .font => render.text.FontAtlas,
-        else => unreachable,
-    } {
-        if (!self.hasGpuData()) try self.upload(upload_ctx);
-        return self.gpuGet(asset_type);
-    }
-
-    /// THIS DECREMENTS REFCOUNT OF CPU DATA
-    /// Make sure to ref your cpu data if needed
-    pub fn upload(self: AssetHandle, upload_ctx: UploadContext) !void {
-        try getAssets().upload(self, upload_ctx);
-        self.cpuRelease();
-    }
-
-    pub fn eql(self: AssetHandle, other: AssetHandle) bool {
-        return self.id == other.id;
-    }
-
-    pub fn format(
-        self: @This(),
-        writer: *std.Io.Writer,
-    ) std.Io.Writer.Error!void {
-        try writer.print("Asset {d}", .{self.id});
-    }
+pub const UploadOptions = union(AssetData.AssetType) {
+    mesh: void,
+    image: struct { dimension: gpu.types.Dimension = .@"2d" },
+    font: void,
+    audio: noreturn,
+    script: noreturn,
 };
 
 // cpu_data = null and gpu_data = null is an invalid state
@@ -135,7 +38,8 @@ pub const AssetEntry = struct {
     }
 };
 
-const hash_seed = 1337;
+// Used for hash and rng
+const seed = 1337;
 const PerfCategory = Perf.Category("Assets");
 
 const Assets = @This();
@@ -145,6 +49,7 @@ gpu_device: *gpu.GpuDevice,
 filesystem: *Filesystem,
 slots: std.AutoHashMap(u64, AssetEntry),
 last_purge: std.Io.Timestamp,
+rng: std.Random.DefaultPrng,
 
 pub fn init(allocator: std.mem.Allocator, io: std.Io, gpu_device: *gpu.GpuDevice, filesystem: *Filesystem) !Assets {
     return .{
@@ -154,6 +59,7 @@ pub fn init(allocator: std.mem.Allocator, io: std.Io, gpu_device: *gpu.GpuDevice
         .filesystem = filesystem,
         .slots = .init(allocator),
         .last_purge = .now(io, .awake),
+        .rng = .init(seed),
     };
 }
 
@@ -170,7 +76,7 @@ pub fn load(self: *Assets, uri: []const u8) !AssetHandle {
     // TODO: Probably hash uri *and* stat, so if someone mounts a directory,
     // loads asset, then unmounts it and mounts a new directory ands loads a file with the same name,
     // it won't be incorrectly cached. Or something like that.
-    const id = std.hash.Wyhash.hash(hash_seed, uri);
+    const id = std.hash.Wyhash.hash(seed, uri);
     if (self.slots.getPtr(id)) |slot| if (slot.cpu_data != null) {
         slot.cpu_data_refcount.? += 1;
         return .{ .id = id };
@@ -183,10 +89,16 @@ pub fn load(self: *Assets, uri: []const u8) !AssetHandle {
     const data: AssetData.CpuAssetData = try .parse(self.allocator, self.io, uri, bytes);
     try self.slots.put(id, .{ .cpu_data = data, .cpu_data_refcount = 1, .uri = try self.allocator.dupe(u8, uri) });
 
+    if (self.slots.getPtr(id)) |slot| {
+        slot.cpu_data = data;
+        slot.cpu_data_refcount = 1;
+        return .{ .id = id };
+    }
+
     return .{ .id = id };
 }
 
-pub fn upload(self: *Assets, handle: AssetHandle, upload_ctx: UploadContext) !void {
+pub fn upload(self: *Assets, handle: AssetHandle, opts: UploadOptions) !void {
     const z = PerfCategory.beginZone(@src(), "Upload asset to GPU");
     defer PerfCategory.endZone(z);
 
@@ -201,7 +113,7 @@ pub fn upload(self: *Assets, handle: AssetHandle, upload_ctx: UploadContext) !vo
     if (!asset_type.uploadable()) return error.IncompatibleAssetType;
 
     const gpu_data: AssetData.GpuAssetData =
-        try .fromCpuData(entry.cpu_data.?, entry.uri, self.allocator, self.gpu_device, upload_ctx);
+        try .fromCpuData(entry.cpu_data.?, entry.uri, self.allocator, self.gpu_device, opts);
 
     entry.gpu_data = gpu_data;
     entry.gpu_data_refcount = 1;
@@ -231,6 +143,25 @@ pub fn tick(self: *Assets, now: std.Io.Timestamp) void {
             _ = self.slots.remove(e.key_ptr.*);
         }
     }
+}
+
+// Creators
+
+pub fn createImage(self: *Assets, width: u32, height: u32, format: []const u8) !AssetHandle {
+    const f = std.meta.stringToEnum(types.Image.Format, format) orelse return error.InvalidFormat;
+    var image: types.Image = .{ .width = width, .height = height, .format = f, .data = &.{} };
+
+    const len = try std.math.mul(usize, @as(usize, width) * height, try image.bytesPerPixel());
+    image.data = try self.allocator.alloc(u8, len);
+    errdefer self.allocator.free(image.data);
+    @memset(image.data, 0);
+
+    const uri = try self.allocator.print("mem://asset-{d}", .{self.rng.next()});
+    errdefer self.allocator.free(uri);
+
+    const id = std.hash.Wyhash.hash(seed, uri);
+    try self.slots.put(id, .{ .cpu_data = .{ .image = image }, .cpu_data_refcount = 1, .uri = uri });
+    return .{ .id = id };
 }
 
 pub fn cpuRef(self: *Assets, id: u64) !void {
@@ -264,10 +195,9 @@ pub fn getGpuData(self: *Assets, id: u64) !AssetData.GpuAssetData {
 pub const api = bind.module("assets", .{
     .kind = .{ .singleton = Assets },
     .members = &.{
-        bind.func("load", Assets.load),
-        bind.handle(AssetHandle, .{
-            .release = bind.func("release", AssetHandle.cpuRelease),
-            .ops = .{ .eq = .{ .member = bind.func("eq", AssetHandle.eql) }, .tostring = .auto },
-        }),
+        bind.func("load", load),
+        bind.func("createImage", createImage),
+        AssetHandle.sub_api,
+        ImageAsset.sub_api,
     },
 });

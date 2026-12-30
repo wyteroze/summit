@@ -130,6 +130,8 @@ fn collectRenderViews(
         const scene = World3D.collect.scene(world_3d, rv.scene) orelse continue;
         const cam = World3D.collect.camera(world_3d, rv.camera, px) orelse continue;
 
+        const skybox = if (scene.environment.skybox) |s| (try s.ensureGpuGet(.{ .image = .{ .dimension = .cube } })).handle else null;
+
         try requests.append(allocator, .{
             .frame = .{ .view_matrix = cam.view, .proj_matrix = cam.proj, .viewport_size = px },
             .scene = .{
@@ -140,6 +142,7 @@ fn collectRenderViews(
                 .ui_items = &.{},
                 .gizmo_overlay = gizmos.overlay.items,
                 .gizmo_tested = gizmos.tested.items,
+                .skybox = skybox,
             },
             .render_view_id = entity.toU64(),
         });

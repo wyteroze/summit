@@ -66,6 +66,13 @@ fn summitShaderStageToDiligent(stage: desc.ShaderStage) graphics.types.ShaderTyp
     };
 }
 
+fn summitDimensionToDiligent(dimension: types.Dimension) graphics.types.ResourceDimension {
+    return switch (dimension) {
+        .@"2d" => .tex_2d,
+        .cube => .tex_cube,
+    };
+}
+
 /// Caller owns the returned slice
 fn buildResourceVars(
     allocator: std.mem.Allocator,
@@ -394,8 +401,11 @@ pub fn createImage(self: *DiligentBackend, d: desc.ImageDesc) !types.ImageHandle
 
     const tex_desc: graphics.types.TextureDesc = .{
         .name = d.name,
-        .type = if (d.is_cubemap) .tex_cube else .tex_2d,
-        .array_size_or_depth = .{ .array_size = if (d.is_cubemap) 6 else 1 },
+        .type = summitDimensionToDiligent(d.dimension),
+        .array_size_or_depth = switch (d.dimension) {
+            .@"2d" => .{ .array_size = 1 },
+            .cube => .{ .array_size = 6 },
+        },
         .width = d.width,
         .height = d.height,
         .mip_levels = 1,
@@ -416,7 +426,7 @@ pub fn createImage(self: *DiligentBackend, d: desc.ImageDesc) !types.ImageHandle
         if (dynamic) break :blk null;
         const bytes = d.data orelse return error.MissingImageData;
 
-        if (d.is_cubemap) {
+        if (d.dimension == .cube) {
             const face_size = row_stride * d.height;
             if (bytes.len < face_size * 6) return error.ImageDataTooSmall;
 

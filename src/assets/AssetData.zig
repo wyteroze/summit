@@ -80,12 +80,12 @@ pub const CpuAssetData = union(AssetType) {
         if (eql(u8, ext, ".luau") or
             eql(u8, ext, ".lua"))
         {
-            return .{ .script = try importers.script_luau.importScript(allocator, .{ .bytes = bytes }, .source) };
+            return .{ .script = try importers.script_luau.importScript(allocator, path, .{ .bytes = bytes }, .source) };
         }
         if (eql(u8, ext, ".luauc") or
             eql(u8, ext, ".luac"))
         {
-            return .{ .script = try importers.script_luau.importScript(allocator, .{ .bytes = bytes }, .bytecode) };
+            return .{ .script = try importers.script_luau.importScript(allocator, path, .{ .bytes = bytes }, .bytecode) };
         }
 
         std.log.err("unknown file type '{s}'", .{ext});
@@ -102,7 +102,7 @@ pub const GpuAssetData = union(AssetType) {
     audio: noreturn,
     script: noreturn,
 
-    pub fn fromCpuData(from: CpuAssetData, name: []const u8, allocator: std.mem.Allocator, gpu_device: *gpu.GpuDevice, upload_ctx: Assets.UploadContext) !GpuAssetData {
+    pub fn fromCpuData(from: CpuAssetData, name: []const u8, allocator: std.mem.Allocator, gpu_device: *gpu.GpuDevice, opts: Assets.UploadOptions) !GpuAssetData {
         switch (from) {
             .mesh => |m| {
                 const vbuf_name = try std.mem.concatWithSentinel(allocator, u8, &.{ "'", name, "'", " Vertex Buffer" }, 0);
@@ -118,37 +118,20 @@ pub const GpuAssetData = union(AssetType) {
                 } };
             },
             .image => |i| {
+                const is_cube = opts.image.dimension == .cube;
+                if (is_cube and @as(u64, i.height) != @as(u64, i.width) * 6)
+                    return error.InvalidCubemapStrip;
+
                 const img_name = try std.mem.concatWithSentinel(allocator, u8, &.{ "'", name, "'", " Image" }, 0);
                 defer allocator.free(img_name);
-
-                const stride: u32 = switch (i.format) {
-                    .rgba8 => 4,
-                    .rgba16f => 8,
-                    else => return error.UnsupportedCubemapFormat,
-                };
-
-                if (upload_ctx.is_cubemap) {
-                    const face_size: u32 = @intCast(i.height / 3);
-                    const face_data = try sliceCubemapCross(allocator, i.data, @intCast(i.width), face_size, stride);
-                    defer allocator.free(face_data);
-
-                    return .{ .image = try gpu_device.createImage(.{
-                        .name = img_name,
-                        .width = face_size,
-                        .height = face_size,
-                        .data = face_data,
-                        .format = i.format,
-                        .is_cubemap = true,
-                    }) };
-                }
 
                 return .{ .image = try gpu_device.createImage(.{
                     .name = img_name,
                     .width = @intCast(i.width),
-                    .height = @intCast(i.height),
+                    .height = @intCast(if (is_cube) i.width else i.height),
                     .data = std.mem.sliceAsBytes(i.data),
                     .format = i.format,
-                    .is_cubemap = false,
+                    .dimension = opts.image.dimension,
                 }) };
             },
             .font => |f| {
@@ -168,35 +151,3 @@ pub const GpuAssetData = union(AssetType) {
         }
     }
 };
-
-fn sliceCubemapCross(allocator: std.mem.Allocator, src: []const u8, src_width: u32, face_size: u32, stride: u32) ![]u8 {
-    const cells = [6][2]u32{
-        .{ 2, 1 }, // +x
-        .{ 0, 1 }, // -x
-        .{ 1, 0 }, // +y
-        .{ 1, 2 }, // -y
-        .{ 1, 1 }, // +z
-        .{ 3, 1 }, // -z
-    };
-
-    const face_bytes = face_size * face_size * stride;
-    const out = try allocator.alloc(u8, face_bytes * 6);
-    errdefer allocator.free(out);
-
-    for (cells, 0..) |cell, face_idx| {
-        const col = cell[0];
-        const row = cell[1];
-        const src_x0 = col * face_size;
-        const src_y0 = row * face_size;
-
-        for (0..face_size) |y| {
-            const src_row_offset = ((src_y0 + y) * src_width + src_x0) * stride;
-            const dst_row_offset = face_idx * face_bytes + y * face_size * stride;
-            const row_bytes = face_size * stride;
-
-            @memcpy(out[dst_row_offset .. dst_row_offset + row_bytes], src[src_row_offset .. src_row_offset + row_bytes]);
-        }
-    }
-
-    return out;
-}

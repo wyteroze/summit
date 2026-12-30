@@ -82,7 +82,7 @@ fn measure(entity: Ecs.Entity, world: *Ecs.World, ids: ComponentIds, cache: *Mea
     };
 
     if (txt) |t| if (t.font) |f| {
-        const font = f.ensureGpuGet(.font, .{}) catch unreachable;
+        const font = f.ensureGpuGet(.font) catch unreachable;
         intr = text.measureText(&font, t.content, t.size, if (t.wrap) own_w else null);
     };
 
@@ -223,7 +223,7 @@ fn arrange(
     world.setUnchecked(entity, ids.computed_size, math.Vec2, final) catch {};
 
     if (world.getComponentUnchecked(entity, ids.text, types.Text)) |t| if (t.font) |f| {
-        const font = f.ensureGpuGet(.font, .{}) catch unreachable;
+        const font = f.ensureGpuGet(.font) catch unreachable;
         const quads = text.layoutGlyphs(world.allocator, &font, t.*, origin, final) catch @panic("Out of memory");
         world.setUnchecked(entity, ids.computed_text_layout, types.ComputedTextLayout, .{ .quads = quads }) catch allocator.free(quads);
     };

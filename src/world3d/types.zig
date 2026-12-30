@@ -1,11 +1,13 @@
 // Copyright 2026 wyteroze. Licensed under the Apache-2.0 license.
 
 const core = @import("../core/core.zig");
+const Assets = @import("../assets/Assets.zig");
 const Physics = @import("physics/Physics.zig");
 
 pub const Environment = struct {
     ambient: core.Color = .fromRgbFloat(0.5, 0.5, 0.5, 1.0),
     clear_color: core.Color = .fromRgbFloat(0, 0, 0, 1.0),
+    skybox: ?Assets.AssetHandle = null,
 };
 
 pub const Scene = struct {
