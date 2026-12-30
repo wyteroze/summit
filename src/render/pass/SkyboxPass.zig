@@ -51,8 +51,6 @@ fn execute(self: *SkyboxPass, ctx: pass.PassContext) void {
     const z = PerfCategory.beginZone(@src(), "Execute");
     defer PerfCategory.endZone(z);
 
-    const img = ctx.scene.skybox orelse return;
-
     const depth_handle = ctx.resources.get(resource.depth_buffer, .depth_target) orelse @panic("depth_buffer resource missing!");
     const color_handle = ctx.resources.get(resource.color_target, .render_target);
     ctx.device.beginPass(.{
@@ -63,6 +61,7 @@ fn execute(self: *SkyboxPass, ctx: pass.PassContext) void {
         .color_target = color_handle,
     });
 
+    const img = ctx.scene.skybox orelse return;
     var rotation_only_view = ctx.view.view_matrix;
     rotation_only_view.m[0][3] = 0;
     rotation_only_view.m[1][3] = 0;

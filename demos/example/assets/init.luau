@@ -15,12 +15,12 @@ window:Focus()
 -- Create a scene inside the world
 const scene = world3d:spawnEntity()
 -- stylua wtf is this formatting??
-scene:addComponent(
-	"Scene",
-	{ environment = {
-		skybox = image_util.cubemapFromCross("asset://images/skybox_island.png"),
-	} }
-)
+scene:addComponent("Scene", {
+	environment = {
+		ambient = Color.new(0.5, 0.5, 0.5),
+		clearColor = Color.fromName("CornflowerBlue"),
+	},
+})
 
 world3d:registerSystem(assets.load("asset://systems/fly_cam.luau"))
 world3d:registerSystem(assets.load("asset://systems/spin.luau"))
