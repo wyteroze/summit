@@ -6,6 +6,7 @@ const names = @import("names.zig");
 const types = @import("types.zig");
 const signal = @import("signal.zig");
 const Perf = @import("../../perf/Perf.zig");
+const Ecs = @import("../../ecs/Ecs.zig");
 
 const PerfCategory = Perf.Category("scripting.Marshal");
 const max_exact = 1 << (std.math.floatMantissaBits(f64) + 1);
@@ -224,8 +225,19 @@ pub fn Marshal(comptime Reg: type) type {
         fn parseRecord(comptime T: type, l: *zlua.Lua, idx: i32) T {
             if (idx > 0 and idx > l.getTop()) return .{};
 
-            const t = l.absIndex(idx);
+            var t = l.absIndex(idx);
+            const top = l.getTop();
+            defer l.setTop(top);
+
+            if (l.typeOf(t) == .userdata) {
+                const ref_tag = Reg.tagOf(Ecs.lua_components.ComponentRef);
+                if (l.toUserdataTagged(Ecs.lua_components.ComponentRef, t, @intCast(ref_tag))) |r| {
+                    r.finalize(l) catch |e| l.raiseErrorStr("%s", .{@errorName(e).ptr});
+                    t = l.getTop();
+                } else |_| {}
+            }
             if (l.typeOf(t) != .table) l.raiseErrorStr("expected a table for %s", .{@typeName(T).ptr});
+
             const info = @typeInfo(T).@"struct";
 
             var out: T = .{};

@@ -90,8 +90,16 @@ pub fn getComponent(e: Ecs.Entity, l: *zlua.Lua, name: []const u8, ecs: *Ecs) !P
 }
 
 pub const ComponentRef = struct {
+    const max_path = 512;
+
     entity: Ecs.Entity,
     id: Ecs.ComponentId,
+    path: [max_path]u8 = undefined,
+    path_len: u8 = 0,
+
+    pub fn init(entity: Ecs.Entity, id: Ecs.ComponentId) ComponentRef {
+        return .{ .entity = entity, .id = id };
+    }
 
     const Resolved = struct { world: *Ecs.World, codec: *const Ecs.Codec, bytes: []u8 };
 
@@ -105,12 +113,49 @@ pub const ComponentRef = struct {
         return .{ .world = w, .codec = c, .bytes = bytes };
     }
 
+    fn child(self: ComponentRef, key: []const u8) !ComponentRef {
+        const sep = if (self.path.len == 0) 0 else 1;
+        const end = self.path_len + sep + key.len;
+        if (end > max_path) return error.ComponentPathTooLong;
+
+        var out = self;
+        if (sep == 1) out.path[self.path_len] = '.';
+        @memcpy(out.path[self.path_len + sep .. end], key);
+        out.path_len = @intCast(end);
+        return out;
+    }
+
+    fn walk(self: ComponentRef, l: *zlua.Lua) void {
+        var iter = std.mem.tokenizeScalar(u8, self.path[0..self.path_len], '.');
+        while (iter.next()) |s| {
+            _ = l.pushString(s);
+            _ = l.getTable(-2);
+            l.remove(-2);
+            if (l.typeOf(-1) != .table) l.raiseErrorStr("component field no longer exists", .{});
+        }
+    }
+
+    pub fn finalize(self: ComponentRef, l: *zlua.Lua) !void {
+        const ecs = &Summit.singleton().ecs;
+        const r = try self.resolve(ecs);
+        r.codec.push(l, r.bytes);
+        self.walk(l);
+    }
+
     pub fn index(self: ComponentRef, l: *zlua.Lua, key: []const u8, ecs: *Ecs) !Pushed {
         const r = try self.resolve(ecs);
         r.codec.push(l, r.bytes);
+        self.walk(l);
         _ = l.pushString(key);
         _ = l.getTable(-2);
         l.remove(-2);
+
+        if (l.typeOf(-1) == .table) {
+            l.pop(1);
+            const runtime = &Summit.singleton().runtime;
+            runtime.binder.pushValue(l, try self.child(key));
+        }
+
         return .{ .n = 1 };
     }
 
@@ -118,21 +163,25 @@ pub const ComponentRef = struct {
         const r = try self.resolve(ecs);
 
         r.codec.push(l, r.bytes);
+        const root = l.getTop();
+
+        l.pushValue(root);
+        self.walk(l);
         _ = l.pushString(key);
         l.pushValue(3);
         l.setTable(-3);
+        l.pop(1);
 
         var buf: [Ecs.ComponentRegistry.max_component_size]u8 align(Ecs.ComponentRegistry.max_alignment) = undefined;
         const out = buf[0..r.bytes.len];
-        r.codec.read(l, -1, out);
+        r.codec.read(l, root, out);
         l.pop(1);
 
         try r.world.writeRaw(self.entity, self.id, out, .set);
     }
 
-    pub fn tostring(self: ComponentRef, l: *zlua.Lua, ecs: *Ecs) !Pushed {
-        const r = try self.resolve(ecs);
-        r.codec.push(l, r.bytes);
+    pub fn tostring(self: ComponentRef, l: *zlua.Lua) !Pushed {
+        try self.finalize(l);
         _ = l.toStringEx(-1);
         l.remove(-2);
 
@@ -147,9 +196,9 @@ pub const ComponentRef = struct {
     pub const api = bind.value(ComponentRef, .{
         .name = "ComponentRef",
         .ops = .{
-            .index = .{ .member = bind.func("index", ComponentRef.index) },
-            .newindex = .{ .member = bind.func("newindex", ComponentRef.newindex) },
-            .tostring = .{ .member = bind.func("tostring", ComponentRef.tostring) },
+            .index = .{ .member = bind.func("index", index) },
+            .newindex = .{ .member = bind.func("newindex", newindex) },
+            .tostring = .{ .member = bind.func("tostring", tostring) },
         },
     });
 };

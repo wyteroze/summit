@@ -155,7 +155,7 @@ pub fn Binder(comptime api: anytype) type {
                         if (H) |Handle| {
                             M.push(l, Handle.fromComponent(entity));
                         } else {
-                            M.push(l, Ecs.lua_components.ComponentRef{ .entity = entity, .id = id });
+                            M.push(l, Ecs.lua_components.ComponentRef.init(entity, id));
                         }
                     }
                 }.f else null,
@@ -501,12 +501,13 @@ pub fn Binder(comptime api: anytype) type {
             const idx_fb = comptime fallbackOf(r, "index");
             const new_fb = comptime fallbackOf(r, "newindex");
 
+            const type_name = @typeName(T);
             if (E.len > 0 or idx_fb != null) {
-                l.pushFunction(indexFn(T, E, idx_fb), "indexFn");
+                l.pushFunction(indexFn(T, E, idx_fb), type_name ++ ".indexFn");
                 l.setField(-2, "__index");
             }
             if ((E.len > 0 or new_fb != null) and @TypeOf(r) != recipes.VectorRecipe) {
-                l.pushFunction(newindexFn(T, E, new_fb), "newindexFn");
+                l.pushFunction(newindexFn(T, E, new_fb), type_name ++ ".newindexFn");
                 l.setField(-2, "__newindex");
             }
         }

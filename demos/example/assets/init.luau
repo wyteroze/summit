@@ -14,13 +14,20 @@ window:Focus()
 
 -- Create a scene inside the world
 const scene = world3d:spawnEntity()
--- stylua wtf is this formatting??
 scene:addComponent("Scene", {
 	environment = {
 		ambient = Color.new(0.5, 0.5, 0.5),
 		clearColor = Color.fromName("CornflowerBlue"),
 	},
 })
+
+-- Yay, component modification deeper than one field works!
+-- But if you hold the component then access it later, the changes are still visible from that reference.
+-- That might be expected, but it should be documented regardless.
+const temp = scene.Scene.environment
+scene.Scene.environment = { ambient = Color.new(0.5, 0.5, 0.5), clearColor = Color.fromName("Red") }
+scene.Scene.environment.clearColor = Color.fromName("WhiteSmoke")
+print(temp.clearColor, Color.fromName("WhiteSmoke"))
 
 world3d:registerSystem(assets.load("asset://systems/fly_cam.luau"))
 world3d:registerSystem(assets.load("asset://systems/spin.luau"))
