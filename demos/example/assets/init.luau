@@ -25,9 +25,11 @@ scene:addComponent("Scene", {
 -- But if you hold the component then access it later, the changes are still visible from that reference.
 -- That might be expected, but it should be documented regardless.
 const temp = scene.Scene.environment
+const tempFinalized = scene.Scene.environment:finalize()
 scene.Scene.environment = { ambient = Color.new(0.5, 0.5, 0.5), clearColor = Color.fromName("Red") }
 scene.Scene.environment.clearColor = Color.fromName("WhiteSmoke")
-print(temp.clearColor, Color.fromName("WhiteSmoke"))
+print(temp.clearColor)
+print(tempFinalized.clearColor)
 
 world3d:registerSystem(assets.load("asset://systems/fly_cam.luau"))
 world3d:registerSystem(assets.load("asset://systems/spin.luau"))

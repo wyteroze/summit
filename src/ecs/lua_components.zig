@@ -135,11 +135,13 @@ pub const ComponentRef = struct {
         }
     }
 
-    pub fn finalize(self: ComponentRef, l: *zlua.Lua) !void {
+    pub fn finalize(self: ComponentRef, l: *zlua.Lua) !Pushed {
         const ecs = &Summit.singleton().ecs;
         const r = try self.resolve(ecs);
         r.codec.push(l, r.bytes);
         self.walk(l);
+
+        return .{ .n = 1 };
     }
 
     pub fn index(self: ComponentRef, l: *zlua.Lua, key: []const u8, ecs: *Ecs) !Pushed {
@@ -180,14 +182,6 @@ pub const ComponentRef = struct {
         try r.world.writeRaw(self.entity, self.id, out, .set);
     }
 
-    pub fn tostring(self: ComponentRef, l: *zlua.Lua) !Pushed {
-        try self.finalize(l);
-        _ = l.toStringEx(-1);
-        l.remove(-2);
-
-        return .{ .n = 1 };
-    }
-
     // TODO: While this works at face value, it's inherently funky
     // because it wraps the real value of the component. While tostring() works,
     // stuff like typeof, iterators, etc. don't. Either find a solution that eliminates
@@ -195,10 +189,20 @@ pub const ComponentRef = struct {
     // underlying type's implementation of it. `ComponentRef` shouldn't even be a concept to Lua.
     pub const api = bind.value(ComponentRef, .{
         .name = "ComponentRef",
+        .methods = &.{bind.func("finalize", finalize)},
         .ops = .{
             .index = .{ .member = bind.func("index", index) },
             .newindex = .{ .member = bind.func("newindex", newindex) },
-            .tostring = .{ .member = bind.func("tostring", tostring) },
+            // Make the metamethods of the referenced type still work. Honestly finnicky.
+            .tostring = .{ .member = bind.func("tostring", struct {
+                fn c(self: ComponentRef, l: *zlua.Lua) !Pushed {
+                    _ = try self.finalize(l);
+                    _ = l.toStringEx(-1);
+                    l.remove(-2);
+
+                    return .{ .n = 1 };
+                }
+            }.c) },
         },
     });
 };

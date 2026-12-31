@@ -232,7 +232,7 @@ pub fn Marshal(comptime Reg: type) type {
             if (l.typeOf(t) == .userdata) {
                 const ref_tag = Reg.tagOf(Ecs.lua_components.ComponentRef);
                 if (l.toUserdataTagged(Ecs.lua_components.ComponentRef, t, @intCast(ref_tag))) |r| {
-                    r.finalize(l) catch |e| l.raiseErrorStr("%s", .{@errorName(e).ptr});
+                    _ = r.finalize(l) catch |e| l.raiseErrorStr("%s", .{@errorName(e).ptr});
                     t = l.getTop();
                 } else |_| {}
             }

@@ -125,11 +125,12 @@ pub fn toHsv(self: Color) struct { f32, f32, f32, f32 } {
 
     var h: f32 = 0.0;
     if (delta > 0.0) {
-        // zig fmt: off
-        h = (1.0 / 6.0) * if (max == self.r) @mod((self.g - self.b) / delta, 6.0)
-            else if (max == self.g) (self.b - self.r) / delta + 2.0
-            else (self.r - self.g) / delta + 4.0;
-        // zig fmt: on
+        h = (1.0 / 6.0) * if (max == self.r)
+            @mod((self.g - self.b) / delta, 6.0)
+        else if (max == self.g)
+            (self.b - self.r) / delta + 2.0
+        else
+            (self.r - self.g) / delta + 4.0;
     }
 
     const s: f32 = if (max > 0.0) delta / max else 0.0;
@@ -223,16 +224,16 @@ pub const api = bind.value(Color, .{
     .name = "Color",
     .fields = &.{ "r", "g", "b", "a" },
     .methods = &.{
-        bind.func("lerp", Color.lerp),
-        bind.func("toRGBA", Color.toRgb),
-        bind.func("toHSVA", Color.toHsv),
+        bind.func("lerp", lerp),
+        bind.func("toRGBA", toRgb),
+        bind.func("toHSVA", toHsv),
         // bind.func("ToHex", struct {}.c)
     },
     .statics = &.{
-        bind.func("new", Color.fromRgbFloat),
-        bind.func("fromName", Color.fromName),
-        bind.func("fromHSV", Color.fromHsv),
+        bind.func("new", fromRgbFloat),
+        bind.func("fromName", fromName),
+        bind.func("fromHSV", fromHsv),
         //bind.func("fromHex", Color.fromHexString)
     },
-    .ops = .{ .tostring = .auto },
+    .ops = .{ .tostring = .auto, .eq = .{ .member = bind.func("eq", eql) } },
 });
